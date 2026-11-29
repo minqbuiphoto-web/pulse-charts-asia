@@ -83,19 +83,18 @@ function BeatExtractor() {
     } finally { setBusy(false); }
   };
 
-  return <article className="audio-pro-card beat-card">
+  return <article id="tao-beat-karaoke" className="audio-pro-card beat-card">
     <header><span>03</span><div><small>BEAT EXTRACTOR</small><h2>Tạo beat karaoke</h2><p>{guide ? "Giảm tiếng nhạc cụ đánh theo giai điệu lời hát và xuất WAV stereo 24-bit." : "Tách giọng, giữ nhạc nền và xuất WAV stereo 24-bit."}</p></div></header>
     <div className="audio-mode-tabs" aria-label="Loại bản thu">{[false, true].map(mode => <button key={String(mode)} type="button" disabled={busy||picking} aria-pressed={guide === mode} className={guide === mode ? "active" : ""} onClick={() => {
       if (guide === mode) return;
       setGuide(mode); clearResult(resultUrl, setResult); setStatus(file ? "Đã chọn bản nhạc." : "Chưa chọn bản nhạc.");
     }}>{mode ? "Beat có nhạc cụ dẫn" : "Bài có giọng hát"}</button>)}</div>
-    {browserPicker ? (<label className="pro-upload">{guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}<input disabled={busy} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={(event:ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])}/><b>{file?.name ?? "Chọn WAV / MP3 / M4A"}</b><span>{file ? formatBytes(file.size) : "Audio không được tải lên máy chủ"}</span></label>) : (
       <button type="button" className="pro-upload" style={{width:"100%",textAlign:"left"}} disabled={busy||picking} onClick={pickSong}>
         {guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}
-        <b>{picking ? "Đang chọn bài…" : file?.name ?? "Chọn bài nhạc"}</b>
+        <b>{picking ? "Đang chọn bài…" : file?.name ?? "Chọn bài từ Cover song để tạo beat"}</b>
         <span>F:\MinqCa Studio\Cover song</span>
       </button>
-    )}
+    {browserPicker && (<label className="pro-upload">{guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}<input disabled={busy} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={(event:ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])}/><b>{file?.name ?? "Chọn WAV / MP3 / M4A"}</b><span>{file ? formatBytes(file.size) : "Audio không được tải lên máy chủ"}</span></label>)}
     {guide && <fieldset className="guide-settings" disabled={busy}>
       <label>Giảm từ giây<input type="number" min="0" max="86400" step="0.1" value={start} onChange={e => { setStart(e.target.value); clearResult(resultUrl, setResult); }}/></label>
       <label>Mức giảm · {strength}%<input type="range" min="0" max="100" value={strength} onChange={e => { setStrength(Number(e.target.value)); clearResult(resultUrl, setResult); }}/></label>
