@@ -19,6 +19,8 @@ export default function AudioProTools() {
 function BeatExtractor() {
   const [file, setFile] = useState<File | null>(null);
 
+  const [picking, setPicking] = useState(false);
+  const [browserPicker, setBrowserPicker] = useState(false);
   const [guide, setGuide] = useState(false);
   const [start, setStart] = useState("0");
   const [strength, setStrength] = useState(55);
@@ -37,6 +39,28 @@ function BeatExtractor() {
     if (next.size > 500 * 1024 * 1024) { setStatus("File vượt 500 MB. Hãy dùng WAV/MP3 ngắn hơn."); return; }
     setFile(next);
     setStatus(`${formatBytes(next.size)} · Sẵn sàng tách beat`);
+  };
+
+  const pickSong = async () => {
+    setPicking(true);
+    try {
+      const response = await fetch(LOCAL_ENGINE + "/audio-lab/pick-beat-source", {
+        method: "POST", headers: { "X-Pulse-Picker": "beat" }
+      });
+      if (response.status === 204) return;
+      if (response.status === 400 || response.status === 413) {
+        setStatus((await response.json()).detail);
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const encoded = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''(.+)/i)?.[1];
+      if (!encoded) throw new Error();
+      const blob = await response.blob();
+      choose(new File([blob], decodeURIComponent(encoded), {type: blob.type}));
+    } catch {
+      setBrowserPicker(true);
+      setStatus("Chọn file bằng trình duyệt hoặc mở lại Pulse Audio AI để dùng thư mục Cover song.");
+    } finally { setPicking(false); }
   };
 
   const run = async (preview = false) => {
@@ -61,19 +85,25 @@ function BeatExtractor() {
 
   return <article className="audio-pro-card beat-card">
     <header><span>03</span><div><small>BEAT EXTRACTOR</small><h2>Tạo beat karaoke</h2><p>{guide ? "Giảm tiếng nhạc cụ đánh theo giai điệu lời hát và xuất WAV stereo 24-bit." : "Tách giọng, giữ nhạc nền và xuất WAV stereo 24-bit."}</p></div></header>
-    <div className="audio-mode-tabs" aria-label="Loại bản thu">{[false, true].map(mode => <button key={String(mode)} type="button" disabled={busy} aria-pressed={guide === mode} className={guide === mode ? "active" : ""} onClick={() => {
+    <div className="audio-mode-tabs" aria-label="Loại bản thu">{[false, true].map(mode => <button key={String(mode)} type="button" disabled={busy||picking} aria-pressed={guide === mode} className={guide === mode ? "active" : ""} onClick={() => {
       if (guide === mode) return;
       setGuide(mode); clearResult(resultUrl, setResult); setStatus(file ? "Đã chọn bản nhạc." : "Chưa chọn bản nhạc.");
     }}>{mode ? "Beat có nhạc cụ dẫn" : "Bài có giọng hát"}</button>)}</div>
-    <label className="pro-upload">{guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}<input disabled={busy} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={(event:ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])}/><b>{file?.name ?? "Chọn WAV / MP3 / M4A"}</b><span>{file ? formatBytes(file.size) : "Audio không được tải lên máy chủ"}</span></label>
+    {browserPicker ? (<label className="pro-upload">{guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}<input disabled={busy} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={(event:ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])}/><b>{file?.name ?? "Chọn WAV / MP3 / M4A"}</b><span>{file ? formatBytes(file.size) : "Audio không được tải lên máy chủ"}</span></label>) : (
+      <button type="button" className="pro-upload" style={{width:"100%",textAlign:"left"}} disabled={busy||picking} onClick={pickSong}>
+        {guide ? "BEAT CÓ NHẠC CỤ ĐÁNH THAY LỜI" : "NHẠC CÓ GIỌNG HÁT"}
+        <b>{picking ? "Đang chọn bài…" : file?.name ?? "Chọn bài nhạc"}</b>
+        <span>F:\MinqCa Studio\Cover song</span>
+      </button>
+    )}
     {guide && <fieldset className="guide-settings" disabled={busy}>
       <label>Giảm từ giây<input type="number" min="0" max="86400" step="0.1" value={start} onChange={e => { setStart(e.target.value); clearResult(resultUrl, setResult); }}/></label>
       <label>Mức giảm · {strength}%<input type="range" min="0" max="100" value={strength} onChange={e => { setStrength(Number(e.target.value)); clearResult(resultUrl, setResult); }}/></label>
       <small>Nếu phần đệm bị mỏng, hãy hạ mức giảm.</small>
-      <button type="button" disabled={!file || busy} onClick={() => void run(true)}>Nghe thử 12 giây</button>
+      <button type="button" disabled={!file || busy || picking} onClick={() => void run(true)}>Nghe thử 12 giây</button>
     </fieldset>}
     <details className="ai-local-box"><summary>Bộ xử lý trên máy</summary><p>Với bài có giọng hát, hãy cập nhật Pulse Audio AI để dùng HyperACE v2 Inst. Lần đầu bộ xử lý sẽ tải mô hình về máy.</p><a href="/update-pulse-audio-ai.cmd" download>Cập nhật bộ xử lý</a> · <a href="/install-pulse-audio-ai.cmd" download>Cài lần đầu</a> · <a href="/pulse-audio-ai-server.py" download>Tải tệp engine cho bộ cài</a></details>
-    <button className="pro-run" disabled={!file || busy} onClick={() => void run()}>{busy ? "ĐANG XỬ LÝ…" : guide ? "TẠO BEAT GIẢM NHẠC CỤ DẪN" : "TẠO BEAT KARAOKE"}<span>↗</span></button>
+    <button className="pro-run" disabled={!file || busy || picking} onClick={() => void run()}>{busy ? "ĐANG XỬ LÝ…" : guide ? "TẠO BEAT GIẢM NHẠC CỤ DẪN" : "TẠO BEAT KARAOKE"}<span>↗</span></button>
     <p className="pro-status" aria-live="polite">{status}</p>
     {result ? <div className="pro-result"><audio controls preload="metadata" src={result.url}/><small>{result.details}</small><a href={result.url} download={result.name}>TẢI FILE BEAT WAV ↓</a></div> : null}
   </article>;

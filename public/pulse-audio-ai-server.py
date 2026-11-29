@@ -11,7 +11,7 @@ import hashlib
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Request, Response, BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -19,13 +19,14 @@ app = FastAPI(title="Pulse Audio AI", version="6.3.2")
 whisper_model = None
 MV_EXPORT_LYRIC_LEAD_SECONDS = 1.0
 UVR_INSTRUMENTAL_MODEL = "UVR-MDX-NET-Inst_HQ_3.onnx"
+WEB_ORIGINS = [
+    "https://pulse-charts-asia.minqbuiphoto.chatgpt.site",
+    "https://pulse-charts-asia.vercel.app",
+    "http://localhost:3000",
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://pulse-charts-asia.minqbuiphoto.chatgpt.site",
-        "https://pulse-charts-asia.vercel.app",
-        "http://localhost:3000",
-    ],
+    allow_origins=WEB_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
     allow_private_network=True,
@@ -1212,6 +1213,42 @@ def render_karaoke(source, work):
         logging.exception("Audio Lab: secondary estimate unavailable")
     karaoke_finish(mix,base,alternate,rate,target)
     return target, engine
+
+
+@app.post("/audio-lab/pick-beat-source")
+def pick_beat_source(request: Request):
+    import os
+    from urllib.parse import quote
+    if request.headers.get("origin") not in WEB_ORIGINS or request.headers.get("x-pulse-picker") != "beat":
+        raise HTTPException(403, "Yêu cầu chọn file không hợp lệ.")
+    folder = Path(r"F:\MinqCa Studio\Cover song")
+    if os.name != "nt" or not folder.is_dir():
+        raise HTTPException(404, "Thư mục Cover song chưa sẵn sàng.")
+    # Run the native chooser on its own GUI thread/process; only the selected file is returned.
+    script = """
+import json, sys, tkinter as tk
+from tkinter import filedialog
+root = tk.Tk()
+root.withdraw()
+root.attributes("-topmost", True)
+try:
+    selected = filedialog.askopenfilename(parent=root, title="Chọn bài nhạc để tạo beat",
+        initialdir=sys.argv[1], filetypes=[("Audio", "*.mp3 *.wav *.m4a *.aac *.ogg *.flac *.webm")])
+    print(json.dumps(selected))
+finally:
+    root.destroy()
+"""
+    result = subprocess.run([sys.executable, "-c", script, str(folder)], capture_output=True,
+                            creationflags=subprocess.CREATE_NO_WINDOW, check=True)
+    selected = json.loads(result.stdout)
+    if not selected:
+        return Response(status_code=204)
+    path = Path(selected)
+    if not path.is_file() or path.suffix.lower() not in {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".webm"}:
+        raise HTTPException(400, "Hãy chọn một file nhạc.")
+    if path.stat().st_size > 500 * 1024 * 1024:
+        raise HTTPException(413, "File vượt 500 MB.")
+    return FileResponse(path, headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(path.name)})
 
 
 @app.post("/audio-lab/karaoke-beat")
