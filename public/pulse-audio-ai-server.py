@@ -35,7 +35,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health():
-    return {"ok": True, "engine": "large-v3-turbo lyric-prompted forced alignment + Demucs", "version": app.version, "mvPacketTailTolerance": True, "privateNetworkAccess": True, "alignment": True, "forcedAlignmentV2": True, "alignmentConfidence": True, "lyricPromptRecognition": True, "whisperTurbo": True, "lineStartAlignment": True, "fastLyricAlignment": True, "alignmentFallback": True, "alignmentCache": True, "safeDenseLineAlignment": True, "multilingualLyricAlignment": True, "acousticPhraseAlignment": True, "syncedReferenceAlignment": True, "mixEnhance": True, "stemMix": True, "mixTargetLufs": -14, "mixTruePeak": -1, "mvImageScale": True, "mvImageScaleDown": True, "mvImageScaleContinuous": True, "mvImageEnhance": True, "mvRender": True, "mvIntroSeparate": True, "mvExactAudioIntro": True, "mvAudioHeadPreserved": True, "mvAudioPtsReset": True, "mvPhysicalAudioLead": True, "mvVideoTrim": True, "mvTrackAwareTrim": True, "mvTrimThumbnail": True, "mvPlatformSafeExport": True, "mvNoEditLists": True, "mvMatchedTracks": True, "mvLandscapeAudioZeroStart": True, "mvAudioHeadPadding": True, "mvFullPreviewTimeline": True, "mvExactTextSize": True, "mvPreviewParity": True, "mvVietnameseTextRepair": True, "mvUnifiedFont": True, "mvExtendedFontFamilies": True, "mvFontWeightStyleParity": True, "mvDynamicLineGap": True, "mvVerticalMotion": True, "mvVerticalLyricLayout": True, "mvManualLyricPositions": True, "mvSmartLyricWrap": True, "mvUnifiedTimeline": True, "mvExactCutTimeline": True, "mvPreviewExportSameTimeline": True, "mvExportLyricLead": True, "mvFormatSpecificLyricLead": True, "mvFormatLyricOffset": True, "mvIntroLabelSync": True, "mvLiteralAlways": True, "mvLiteralLabelIntent": True, "mvKaraokeAlternatingEdges": True, "mvKaraokeSoftSwap": True, "mvKaraokeTwoLines": True, "mvKaraokeSweep": True, "mvKaraokeReadableSweep": True, "mvAutoKaraokeBeat": True, "mvDirectKaraokeBeat": True, "mvKaraokeIntroClean": True, "uvrInstrumental": True, "uvrModel": UVR_INSTRUMENTAL_MODEL, "mvExportLyricLeadSeconds": 0.0}
+    return {"ok": True, "engine": "large-v3-turbo lyric-prompted forced alignment + Demucs", "version": app.version, "mvPacketTailTolerance": True, "privateNetworkAccess": True, "alignment": True, "forcedAlignmentV2": True, "alignmentConfidence": True, "lyricPromptRecognition": True, "whisperTurbo": True, "lineStartAlignment": True, "fastLyricAlignment": True, "alignmentFallback": True, "alignmentCache": True, "safeDenseLineAlignment": True, "multilingualLyricAlignment": True, "acousticPhraseAlignment": True, "syncedReferenceAlignment": True, "mixEnhance": True, "stemMix": True, "mixTargetLufs": -14, "mixTruePeak": -1, "mvImageScale": True, "mvImageScaleDown": True, "mvImageScaleContinuous": True, "mvImageEnhance": True, "mvRender": True, "mvIntroSeparate": True, "mvExactAudioIntro": True, "mvAudioHeadPreserved": True, "mvAudioPtsReset": True, "mvPhysicalAudioLead": True, "mvVideoTrim": True, "mvTrackAwareTrim": True, "mvTrimThumbnail": True, "mvPlatformSafeExport": True, "mvNoEditLists": True, "mvMatchedTracks": True, "mvLandscapeAudioZeroStart": True, "mvAudioHeadPadding": True, "mvFullPreviewTimeline": True, "mvExactTextSize": True, "mvPreviewParity": True, "mvVietnameseTextRepair": True, "mvUnifiedFont": True, "mvExtendedFontFamilies": True, "mvFontWeightStyleParity": True, "mvDynamicLineGap": True, "mvVerticalMotion": True, "mvVerticalLyricLayout": True, "mvManualLyricPositions": True, "mvSmartLyricWrap": True, "mvUnifiedTimeline": True, "mvExactCutTimeline": True, "mvPreviewExportSameTimeline": True, "mvExportLyricLead": True, "mvFormatSpecificLyricLead": True, "mvFormatLyricOffset": True, "mvIntroLabelSync": True, "mvLiteralAlways": True, "mvLiteralLabelIntent": True, "mvKaraokeAlternatingEdges": True, "mvKaraokeCountdown": True, "mvKaraokeSoftSwap": True, "mvKaraokeTwoLines": True, "mvKaraokeSweep": True, "mvKaraokeReadableSweep": True, "mvAutoKaraokeBeat": True, "mvDirectKaraokeBeat": True, "mvKaraokeIntroClean": True, "uvrInstrumental": True, "uvrModel": UVR_INSTRUMENTAL_MODEL, "mvExportLyricLeadSeconds": 0.0}
 
 
 def ffmpeg_executable() -> str:
@@ -199,13 +199,21 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
         return max(intro_duration, float(row.get(key, 0)) - (0 if output_timeline else clip_start - intro_duration) - export_lyric_lead)
     gap = setting("gap", 64, 20, 240) / height * 100
     top = min(position_margin("vietnamese") / height * 100, 90 - gap)
+    cues = {}
+    if mode == "karaoke":
+        for i, row in enumerate(visible_rows):
+            start = row_time(row, "time")
+            previous_end = row_time(visible_rows[i-1], "end") if i else 0
+            cue_start = max(0, start-3, previous_end)
+            if row.get("countdown") and cue_start < start:
+                cues[i] = cue_start
     transitions = []
     for index, row in enumerate(visible_rows):
         other = visible_rows[index + 1] if index + 1 < len(visible_rows) else None
         trigger = (row_time(other, "time") + min(.2, max(0, row_time(other, "end") - row_time(other, "time")) * .1)
                    if other else row_time(row, "end") + .2)
         fade_start = max(row_time(row, "end"), trigger)
-        show_end = min(fade_start + .35, output_end,
+        show_end = min(fade_start + .35, output_end, cues.get(index+1, math.inf), cues.get(index+2, math.inf),
                        row_time(visible_rows[index + 2], "time") if index + 2 < len(visible_rows) else float("inf"))
         transitions.append((min(fade_start, show_end), show_end))
     for row_index, row in enumerate(visible_rows):
@@ -231,12 +239,20 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             x = width * (0.08 if row_index % 2 == 0 else 0.92)
             placement = f"{{\\an{alignment}\\pos({x:.2f},{y:.2f})}}"
             waiting_text = ass_escape(row.get("vietnamese", ""))
-            if waiting_text and display_start < start:
+            if row_index-1 in cues:
+                display_start = max(display_start, row_time(visible_rows[row_index-1], "time"))
+            if waiting_text and row_index not in cues and display_start < start:
                 fade_in = round(min(.2, start - display_start) * 1000)
                 events.append(f"Dialogue: 0,{ass_time(display_start)},{ass_time(start)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&\\fad({fade_in},0)}}{waiting_text}")
         original_text = ass_escape(row.get("original", ""))
         literal_text = ass_escape(row.get("literal", ""))
         vietnamese_text = ass_escape(row.get("vietnamese", ""))
+        if row_index in cues and vietnamese_text:
+            for digit in (3, 2, 1):
+                begin = max(cues[row_index], start-digit)
+                finish = start-digit+1
+                if ass_time(begin) != ass_time(finish) and begin < finish:
+                    events.append(f"Dialogue: 1,{ass_time(begin)},{ass_time(finish)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&}}{digit} · {vietnamese_text}")
         if mode == "music" and original_text:
             events.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Original,,0,0,0,,{original_text}")
         if mode == "music" and literal_text:

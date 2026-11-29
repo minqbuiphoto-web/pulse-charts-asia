@@ -32,3 +32,5 @@
 .companion-lyrics textarea{min-height:210px!important}
 .lyric-intro-labels{opacity:.82}.lyric-intro-labels b,.lyric-intro-labels span{font-style:italic;letter-spacing:.04em}
 @media(max-width:650px){.companion-lyrics{grid-template-columns:1fr}.local-engine-help>div{flex-direction:column}.timeline-follow-player section{grid-template-columns:1fr 1fr}.timeline-row{grid-template-columns:25px 142px minmax(0,1fr);padding-inline:7px}.timeline-times{gap:2px}.timeline-times input{width:61px}}
+
+.timeline-row button.countdown-toggle{grid-column:3;justify-self:start;border:1px solid #515963!important;border-radius:6px;padding:4px 8px!important;font-size:11px}.timeline-row button.countdown-toggle[aria-pressed=true]{background:#242d13!important;color:#d6ff4b!important;border-color:#95a949!important}
