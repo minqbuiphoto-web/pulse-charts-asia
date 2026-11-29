@@ -106,6 +106,28 @@ def safe_font(value: str, fallback: str) -> str:
     return verified.get(clean.casefold(), verified.get(str(fallback).casefold(), "Arial"))
 
 
+def dual_karaoke_text(parts, durations, waiting_outline, sung_outline):
+    """Time each glyph's border independently of libass's word-fill sweep."""
+    result = []
+    elapsed = 0
+    for part, duration in zip(parts, durations):
+        result.append(f"{{\\kf{duration}}}")
+        word = part.rstrip()
+        glyphs = []
+        for ch in word:
+            if glyphs and unicodedata.combining(ch):
+                glyphs[-1] += ch
+            else:
+                glyphs.append(ch)
+        for index, glyph in enumerate(glyphs):
+            begin = elapsed + round(duration * 10 * index / len(glyphs))
+            end = elapsed + round(duration * 10 * (index + 1) / len(glyphs))
+            result.append(f"{{\\3c{waiting_outline}&\\t({begin},{max(begin+1,end)},\\3c{sung_outline}&)}}{ass_escape(glyph)}")
+        result.append(part[len(word):])
+        elapsed += duration * 10
+    return "".join(result)
+
+
 def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions: dict, mode: str, width: int, height: int,
                         clip_start: float, clip_end: float, intro_duration: float, timeline_space: str = "source",
                         exact_timeline: bool = False):
@@ -151,7 +173,7 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
         spacing = max(-10, min(20, spacing))
         outline = 3 if height >= 1080 else 2
         if name == "Vietnamese" and mode == "karaoke" and positions.get("karaokeLines") == 2:
-            return f"Style: {name},{font},{size},{color},{waiting_color},{outline_color},{shadow_color},-1,0,0,0,100,100,0,0,1,{setting('outlineWidth', 2.5, 0, 6):g},{setting('shadowSize', 3, 0, 10):g},{alignment},{round(width*.08)},{round(width*.08)},{margin_v},1"
+            return f"Style: {name},{font},{size},{color},{waiting_color},{outline_color},{shadow_color},-1,0,0,0,100,100,0,0,1,{setting('outlineWidth', 2.5, 0, 6)/2:g},{setting('shadowSize', 3, 0, 10):g},{alignment},{round(width*.08)},{round(width*.08)},{margin_v},1"
         # SecondaryColour is the not-yet-sung karaoke colour. Normal MV text does
         # not use it, while ASS \kf fills it progressively with PrimaryColour.
         return f"Style: {name},{font},{size},{color},&H00C8C8C8,&H00101010,&HA0000000,{bold},{italic},0,0,100,100,{spacing:.2f},0,1,{outline},1,{alignment},45,45,{margin_v},1"
@@ -262,7 +284,8 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
                 sweep_cs = max(1, round((sweep_end - start) * 100))
                 # A single tag sweeps every wrapped screen line at once. Give
                 # each word its own sequential timing so later lines stay idle.
-                parts = re.findall(r"\S+\s*", vietnamese_text) or [vietnamese_text]
+                lyric = clean_lyric_text(row.get("vietnamese", "")) if two_lines else vietnamese_text
+                parts = re.findall(r"\S+\s*", lyric) or [lyric]
                 weights = [max(1, len(part.strip())) for part in parts]
                 total_weight = sum(weights)
                 boundaries = [round(sweep_cs * sum(weights[:index]) / total_weight)
@@ -270,10 +293,10 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
                 word_times = [max(1, boundaries[index + 1] - boundaries[index])
                               for index in range(len(parts))]
                 word_times[-1] = max(1, word_times[-1] + sweep_cs - sum(word_times))
-                vietnamese_text = "".join(
+                vietnamese_text = dual_karaoke_text(parts, word_times, outline_color, sung_outline) if two_lines else "".join(
                     f"{{\\kf{duration}}}{part}" for duration, part in zip(word_times, parts)
                 )
-            singing_outline = f"{{\\3c{sung_outline}&\\fad(0,{round((end - fade_start) * 1000)})}}" if two_lines else ""
+            singing_outline = f"{{\\fad(0,{round((end - fade_start) * 1000)})}}" if two_lines else ""
             events.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Vietnamese,,0,0,0,,{placement}{singing_outline}{vietnamese_text}")
     target.write_text("\n".join(header + events), encoding="utf-8-sig")
 
