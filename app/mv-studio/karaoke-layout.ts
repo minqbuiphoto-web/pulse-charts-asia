@@ -12,14 +12,24 @@ export function karaokeSchedule<T extends {time:number;end:number;countdown?:boo
   const start=Math.max(0,row.time-3,rows[i-1]?.end??0);
   return row.countdown&&start<row.time?start:undefined;
  });
+ // Resume alternating lines together at the next verse, after an instrumental gap.
+ const startsVerse=rows.map((row,i)=>i===0||row.time>rows[i-1].end);
  const slots=rows.map((row,index)=>{
   const other=rows[index+1],replacement=rows[index+2];
-  const trigger=other?other.time+Math.min(.2,Math.max(0,other.end-other.time)*.1):row.end+.2;
+  const trigger=other&&!startsVerse[index+1]?other.time+Math.min(.2,Math.max(0,other.end-other.time)*.1):row.end;
   const fadeStart=Math.max(row.end,trigger);
-  const showEnd=Math.min(fadeStart+.35,replacement?.time??Infinity,cues[index+1]??Infinity,cues[index+2]??Infinity,outputEnd);
+  // No active or waiting line may outlive the last end timestamp in its phrase.
+  const phraseEnd=!other||startsVerse[index+1]?row.end:!replacement||startsVerse[index+2]?other.end:Infinity;
+  const showEnd=Math.min(phraseEnd,fadeStart+.35,replacement?.time??Infinity,cues[index+1]??Infinity,cues[index+2]??Infinity,outputEnd);
   return {...row,index,cueStart:cues[index],fadeStart:Math.min(fadeStart,showEnd),showEnd};
  });
- return slots.map((row,index)=>{const showStart=index<2?(rows[0]?.time??0):Math.min(row.time,slots[index-2].showEnd);const visibleFrom=row.cueStart!==undefined?row.time:Math.max(showStart,cues[index-1]!==undefined?rows[index-1].time:0);return {...row,showStart:visibleFrom,fadeIn:Math.min(.2,Math.max(0,row.time-visibleFrom))}});
+ let verseStart=0;
+ return slots.map((row,index)=>{
+  if(startsVerse[index])verseStart=index;
+  const showStart=index-verseStart<2?rows[verseStart].time:Math.min(row.time,slots[index-2].showEnd);
+  const visibleFrom=row.cueStart!==undefined?row.time:Math.max(showStart,cues[index-1]!==undefined?rows[index-1].time:0);
+  return {...row,showStart:visibleFrom,fadeIn:Math.min(.2,Math.max(0,row.time-visibleFrom))};
+ });
 }
 export function karaokeOpacity(row:{showStart:number;showEnd:number;fadeStart:number;fadeIn:number},time:number){
  const enter=row.fadeIn>0?Math.min(1,(time-row.showStart)/row.fadeIn):1;

@@ -230,15 +230,23 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             cue_start = max(0, start-3, previous_end)
             if row.get("countdown") and cue_start < start:
                 cues[i] = cue_start
+    starts_verse = [i == 0 or row_time(row, "time") > row_time(visible_rows[i-1], "end")
+                   for i, row in enumerate(visible_rows)]
     transitions = []
     for index, row in enumerate(visible_rows):
         other = visible_rows[index + 1] if index + 1 < len(visible_rows) else None
         trigger = (row_time(other, "time") + min(.2, max(0, row_time(other, "end") - row_time(other, "time")) * .1)
-                   if other else row_time(row, "end") + .2)
+                   if other and not starts_verse[index+1] else row_time(row, "end"))
         fade_start = max(row_time(row, "end"), trigger)
-        show_end = min(fade_start + .35, output_end, cues.get(index+1, math.inf), cues.get(index+2, math.inf),
+        phrase_end = math.inf
+        if not other or starts_verse[index+1]:
+            phrase_end = row_time(row, "end")
+        elif index+2 >= len(visible_rows) or starts_verse[index+2]:
+            phrase_end = row_time(other, "end")
+        show_end = min(phrase_end, fade_start + .35, output_end, cues.get(index+1, math.inf), cues.get(index+2, math.inf),
                        row_time(visible_rows[index + 2], "time") if index + 2 < len(visible_rows) else float("inf"))
         transitions.append((min(fade_start, show_end), show_end))
+    verse_start = 0
     for row_index, row in enumerate(visible_rows):
         start = (max(0.0, float(row.get("time", 0))) if output_timeline else
                  max(0.0, float(row.get("time", 0)) - clip_start + intro_duration))
@@ -255,7 +263,10 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
         sweep_end = end
         placement = ""
         if two_lines:
-            display_start = row_time(visible_rows[0], "time") if row_index < 2 else min(start, transitions[row_index - 2][1])
+            if starts_verse[row_index]:
+                verse_start = row_index
+            display_start = (row_time(visible_rows[verse_start], "time") if row_index-verse_start < 2
+                             else min(start, transitions[row_index-2][1]))
             fade_start, end = transitions[row_index]
             y = height * (top + (row_index % 2) * gap) / 100
             alignment = 7 if row_index % 2 == 0 else 9
