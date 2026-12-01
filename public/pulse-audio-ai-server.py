@@ -1932,6 +1932,145 @@ mg.process(target=str(p / 'target.wav'), reference=str(p / 'reference.wav'),
         raise HTTPException(422, "Không đọc được âm thanh. Hãy thử file WAV hoặc MP3 khác.")
 
 
+# Audio Lab pitch/tempo tools. Analyse a vocal stem, render the original mix.
+def tempo_tool():
+    import urllib.request
+    import zipfile
+
+    directory = Path(__file__).resolve().parent / "rubberband-4.0.0"
+    executable = directory / "rubberband.exe"
+    with tempo_tool_lock:
+        if executable.is_file():
+            return executable
+        url = "https://breakfastquay.com/files/releases/rubberband-4.0.0-gpl-executable-windows.zip"
+        with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
+            archive = Path(temp) / "download.zip"
+            with urllib.request.urlopen(url, timeout=60) as src, archive.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            if hashlib.sha256(archive.read_bytes()).hexdigest() != "f2d47fc64dbb42f6cc62edf7933ac4fa89d8f0ef8b9cf97b6aFC263a7fe05644".lower():
+                raise RuntimeError("Rubber Band archive checksum mismatch")
+            with zipfile.ZipFile(archive) as bundle:
+                root = "rubberband-4.0.0-gpl-executable-windows"
+                target = Path(temp) / root
+                for name in ["rubberband.exe", "sndfile.dll", "COPYING.txt", "README.txt"]:
+                    bundle.extract(root + "/" + name, temp)
+                target.rename(directory)
+    return executable
+
+
+from threading import Lock
+tempo_tool_lock = Lock()
+vocal_analysis_lock = Lock()
+
+
+def tempo_decode(file, work, options):
+    source = save_upload(file, work)
+    with source.open("wb") as dest:
+        shutil.copyfileobj(file.file, dest)
+    wave = work / "decoded.wav"
+    subprocess.run([ffmpeg_executable(), "-nostdin", "-y", "-v", "error", "-i", str(source),
+                    "-map", "0:a:0", "-vn", *options, "-c:a", "pcm_f32le", str(wave)],
+                   check=True, timeout=900, capture_output=True)
+    return wave
+
+
+def analyse_singing_range(wave):
+    import numpy as np
+    import soundfile as sf
+    import torch
+    from scipy.signal import resample_poly
+    import librosa
+    from demucs.apply import apply_model
+    from demucs.pretrained import get_model
+
+    with sf.SoundFile(wave) as audio:
+        rate = audio.samplerate
+        duration = len(audio) / rate
+        count = min(len(audio), 8 * rate)
+        if count < rate:
+            return {"duration": duration, "suggestions": None}
+        offsets = sorted(set(int(f * (len(audio) - count)) for f in (.18, .48, .76)))
+        samples = []
+        for start in offsets:
+            audio.seek(start)
+            samples.append(audio.read(count, dtype="float32", always_2d=True))
+    mix = np.concatenate(samples)
+    with vocal_analysis_lock, torch.inference_mode():
+        model = get_model("htdemucs").eval()
+        tensor = torch.from_numpy(mix.T.copy())
+        mono = tensor.mean(0)
+        level = mono.std().clamp_min(1e-6)
+        stems = apply_model(model, ((tensor-mono.mean())/level)[None], shifts=0, split=True,
+                            device="cpu", progress=False)
+        vocals = stems[0, model.sources.index("vocals")].mean(0).numpy() * float(level)
+    notes = []
+    best = (0, 0)
+    for i, start in enumerate(offsets):
+        clip = vocals[i*count:(i+1)*count]
+        original = mix[i*count:(i+1)*count]
+        energy = np.sqrt(np.mean(clip**2))
+        if energy < max(.0008, .08 * np.sqrt(np.mean(original**2))):
+            continue
+        signal = resample_poly(clip, 1, 4)
+        f0, voiced, prob = librosa.pyin(signal, sr=rate//4, fmin=65, fmax=990,
+                                        frame_length=1024, hop_length=128)
+        rms = librosa.feature.rms(y=signal, frame_length=1024, hop_length=128)[0]
+        valid = voiced & np.isfinite(f0) & (prob >= .55) & (rms > max(.0008, energy*.15))
+        notes.extend(librosa.hz_to_midi(f0[valid]).tolist())
+        if valid.sum() > best[0]:
+            best = (int(valid.sum()), start/rate)
+    if len(notes) < 100:
+        return {"duration": duration, "suggestions": None}
+    low, middle, high = np.percentile(notes, [10, 50, 90])
+    def fit(bottom, centre, top):
+        def cost(shift):
+            return (2 * max(0, bottom-low-shift)**2 + 2 * max(0, high+shift-top)**2
+                    + .35*(middle+shift-centre)**2 + .12*shift**2)
+        return min(range(-12, 13), key=cost)
+    return {"duration": duration, "previewStart": best[1], "low": round(low), "high": round(high),
+            "suggestions": {"male": fit(45, 53, 62), "female": fit(52, 60, 69)}}
+
+
+@app.post("/audio-lab/tone-analysis")
+def tone_analysis(file: UploadFile = File(...)):
+    with tempfile.TemporaryDirectory() as temp:
+        try:
+            wave = tempo_decode(file, Path(temp), ["-ar", "44100", "-ac", "2"])
+        except (subprocess.SubprocessError, OSError):
+            raise HTTPException(422, "Không đọc được file âm thanh.")
+        try:
+            return analyse_singing_range(wave)
+        except Exception:
+            logging.exception("Audio Lab vocal analysis unavailable")
+            raise HTTPException(503, "Chưa phân tích được giọng. Bạn vẫn có thể chỉnh tông thủ công.")
+
+
+@app.post("/audio-lab/tone-render")
+def tone_render(background_tasks: BackgroundTasks, file: UploadFile = File(...),
+                semitones: int = Form(0, ge=-12, le=12), tempo: float = Form(100, ge=50, le=150),
+                preview: bool = Form(False), start: float = Form(0, ge=0), formants: bool = Form(False)):
+    work = Path(tempfile.mkdtemp())
+    try:
+        options = ["-ss", str(start), "-t", "20"] if preview else []
+        wave = tempo_decode(file, work, options)
+        audio = wave
+        if semitones or tempo != 100:
+            audio = work / "shifted.wav"
+            cmd = [str(tempo_tool()), "-3", "--tempo", str(tempo/100), "--pitch", str(semitones)]
+            if formants and semitones:
+                cmd.append("--formant")
+            subprocess.run([*cmd, str(wave), str(audio)], check=True, timeout=1800, capture_output=True)
+        output = work / "tone.wav"
+        subprocess.run([ffmpeg_executable(), "-nostdin", "-y", "-v", "error", "-i", str(audio),
+                        "-c:a", "pcm_s24le", str(output)], check=True, timeout=900, capture_output=True)
+        background_tasks.add_task(shutil.rmtree, work, True)
+        return FileResponse(output, media_type="audio/wav", filename="tone.wav", background=background_tasks)
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        logging.exception("Audio Lab tone render failed")
+        raise HTTPException(422, "Chưa xuất được WAV. Kiểm tra file và kết nối Internet cho lần tải Rubber Band đầu tiên.")
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=8765)

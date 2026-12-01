@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 
 
+import ToneTempo from './tone-tempo';
 import MixEnhancer from "./mix-enhancer";
 type AudioResult = { url: string; name: string; details: string };
 
@@ -13,6 +14,7 @@ export default function AudioProTools() {
   return <section className="audio-pro-suite" aria-label="Tách giọng, lấy beat và remaster audio">
     <BeatExtractor/>
     <MixEnhancer/>
+    <ToneTempo/>
   </section>;
 }
 
