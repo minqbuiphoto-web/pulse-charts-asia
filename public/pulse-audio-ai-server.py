@@ -230,7 +230,8 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             cue_start = max(0, start-3, previous_end)
             if row.get("countdown") and cue_start < start:
                 cues[i] = cue_start
-    starts_verse = [i == 0 or i in cues or row_time(row, "time") - row_time(visible_rows[i-1], "end") >= 3
+    starts_verse = [i == 0 or (not visible_rows[i-1].get("holdUntilNext") and
+                   (i in cues or row_time(row, "time") - row_time(visible_rows[i-1], "end") >= 3))
                    for i, row in enumerate(visible_rows)]
     transitions = []
     for index, row in enumerate(visible_rows):
@@ -243,7 +244,7 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             phrase_end = row_time(row, "end")
         elif index+2 >= len(visible_rows) or starts_verse[index+2]:
             phrase_end = row_time(other, "end")
-        show_end = min(phrase_end, fade_start + .35, output_end, cues.get(index+1, math.inf), cues.get(index+2, math.inf),
+        show_end = min(phrase_end, fade_start + .35, output_end, math.inf if row.get("holdUntilNext") else cues.get(index+1, math.inf), cues.get(index+2, math.inf),
                        row_time(visible_rows[index + 2], "time") if index + 2 < len(visible_rows) else float("inf"))
         if two_lines and row.get("holdUntilNext") and other:
             hold_end = min(output_end, row_time(other, "time"))
@@ -279,9 +280,10 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             waiting_text = ass_escape(row.get("vietnamese", ""))
             if row_index-1 in cues:
                 display_start = max(display_start, row_time(visible_rows[row_index-1], "time"))
-            if waiting_text and row_index not in cues and display_start < start:
-                fade_in = round(min(.2, start - display_start) * 1000)
-                events.append(f"Dialogue: 0,{ass_time(display_start)},{ass_time(start)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&\\fad({fade_in},0)}}{waiting_text}")
+            wait_end = cues.get(row_index, start)
+            if waiting_text and display_start < wait_end:
+                fade_in = round(min(.2, wait_end - display_start) * 1000)
+                events.append(f"Dialogue: 0,{ass_time(display_start)},{ass_time(wait_end)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&\\fad({fade_in},0)}}{waiting_text}")
         original_text = ass_escape(row.get("original", ""))
         literal_text = ass_escape(row.get("literal", ""))
         vietnamese_text = ass_escape(row.get("vietnamese", ""))
