@@ -11,10 +11,10 @@ const LOCAL_ENGINE = "http://127.0.0.1:8765";
 const AUDIO_PATTERN = /\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i;
 
 export default function AudioProTools() {
-  return <section className="audio-pro-suite" aria-label="Tách giọng, lấy beat và remaster audio">
+  return <section className="audio-pro-suite" aria-label="Công cụ Audio Lab">
+    <ToneTempo/>
     <BeatExtractor/>
     <MixEnhancer/>
-    <ToneTempo/>
   </section>;
 }
 

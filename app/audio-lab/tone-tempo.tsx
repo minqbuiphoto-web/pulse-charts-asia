@@ -82,8 +82,8 @@ export default function ToneTempo() {
   }
 
   return <article className="audio-pro-card tone-card">
-    <header><div><h2>Đổi tông &amp; tempo</h2><p>Chọn bài để ước lượng quãng hát và gợi ý tông karaoke. Bản xuất dùng toàn bộ bản phối gốc.</p></div></header>
-    <label className="pro-upload"><b>{file?.name || "Chọn bài hát hoặc beat"}</b>
+    <header><h2>Đổi tông &amp; tempo</h2><p>Chọn bài để ước lượng quãng hát và gợi ý tông karaoke.</p></header>
+    <label className="pro-upload" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const next=e.dataTransfer.files[0];if(next)void select(next)}}><b>{file?.name || "Chọn bài hát hoặc beat"}</b><span>Kéo thả file vào đây hoặc bấm để chọn</span>
       <input type="file" accept="audio/*,.flac,.m4a" onChange={e=>{const next=e.target.files?.[0];e.target.value="";if(next)void select(next)}}/></label>
     <p role="status">{checking ? "Đang tách giọng mẫu và đo quãng hát… Bạn có thể chỉnh tay trong lúc chờ." : analysisError ||
       (analysis?.suggestions ? `Quãng hát ước lượng trong đoạn mẫu: ${note(analysis.low!)} – ${note(analysis.high!)}. Chọn tông phù hợp rồi nghe thử.` :
