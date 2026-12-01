@@ -122,7 +122,7 @@ export default function MVStudio(){
  const karaokeAppearance=sanitizeKaraoke(textPositions[videoFormat].karaoke);
  const schedule=useMemo(()=>karaokeSchedule(mvTimeline,mvAudioStart+activeDuration),[mvTimeline,mvAudioStart,activeDuration]);
  const cue=mode==="karaoke"?schedule.find(row=>row.cueStart!==undefined&&mvTime>=row.cueStart&&mvTime<row.time):undefined;
- const karaokeRows=schedule.filter(row=>!introActive&&mvTime>=row.showStart&&mvTime<row.showEnd&&(mvTime>=row.time||mvTime<row.waitEnd));
+ const karaokeRows=schedule.filter(row=>!introActive&&mvTime>=row.showStart&&mvTime<row.showEnd);
  const karaokeGap=karaokeAppearance.gap/(videoFormat==="vertical"?1920:1080)*100;
  const dualKaraoke=mode==="karaoke";
  const formatPositions=textPositions[videoFormat];
