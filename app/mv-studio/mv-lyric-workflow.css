@@ -34,3 +34,5 @@
 @media(max-width:650px){.companion-lyrics{grid-template-columns:1fr}.local-engine-help>div{flex-direction:column}.timeline-follow-player section{grid-template-columns:1fr 1fr}.timeline-row{grid-template-columns:25px 142px minmax(0,1fr);padding-inline:7px}.timeline-times{gap:2px}.timeline-times input{width:61px}}
 
 .timeline-row .karaoke-row-actions{grid-column:1 / -1;justify-self:end;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:278px;max-width:100%}.timeline-row .karaoke-row-actions button{line-height:1.2;white-space:normal;text-align:center;border:1px solid #515963!important;border-radius:6px;padding:4px 8px!important;font-size:11px;letter-spacing:0}.karaoke-row-actions button:disabled{opacity:.45}.timeline-row .karaoke-row-actions button[aria-pressed=true]{background:#242d13!important;color:#d6ff4b!important;border-color:#95a949!important}
+
+.timeline-row .final-hold-duration{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:6px}

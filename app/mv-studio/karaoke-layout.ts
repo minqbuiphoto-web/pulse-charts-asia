@@ -7,7 +7,7 @@ export function sanitizeKaraoke(value?:Partial<KaraokeAppearance>):KaraokeAppear
  return result;
 }
 // Pure time-based transitions: seeking and paused preview match exported frames.
-export function karaokeSchedule<T extends {time:number;end:number;countdown?:boolean;holdUntilNext?:boolean}>(rows:T[],outputEnd=Infinity){
+export function karaokeSchedule<T extends {time:number;end:number;countdown?:boolean;holdUntilNext?:boolean;finalHoldSeconds?:number}>(rows:T[],outputEnd=Infinity){
  const cues=rows.map((row,i)=>{
   const start=Math.max(0,row.time-3,rows[i-1]?.end??0);
   return row.countdown&&start<row.time?start:undefined;
@@ -22,7 +22,7 @@ export function karaokeSchedule<T extends {time:number;end:number;countdown?:boo
   const phraseEnd=!other||startsVerse[index+1]?row.end:!replacement||startsVerse[index+2]?other.end:Infinity;
   const transitionEnd=Math.min(phraseEnd,fadeStart+.35,replacement?.time??Infinity,row.holdUntilNext?Infinity:cues[index+1]??Infinity,cues[index+2]??Infinity,outputEnd);
   // Hold the completed sweep independently of the next line's countdown.
-  const holdEnd=row.holdUntilNext&&other?Math.min(other.time,outputEnd):0;
+  const holdEnd=row.holdUntilNext?Math.min(other?.time??row.end+Math.max(0,row.finalHoldSeconds??0),outputEnd):0;
   const showEnd=Math.max(transitionEnd,holdEnd);
   return {...row,index,cueStart:cues[index],fadeStart:Math.min(Math.max(fadeStart,holdEnd),showEnd),showEnd};
  });
