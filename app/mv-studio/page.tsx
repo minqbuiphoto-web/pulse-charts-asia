@@ -1,5 +1,5 @@
 "use client";
-import {sanitizeKaraoke,karaokeSchedule,karaokeOpacity,type KaraokeAppearance} from "./karaoke-layout";
+import {defaultKaraoke,sanitizeKaraoke,karaokeSchedule,karaokeOpacity,type KaraokeAppearance} from "./karaoke-layout";
 import KaraokeControls from "./karaoke-controls";
 import Link from "next/link";import {type CSSProperties,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";import "./mv-studio.css";import "./mv-lyric-workflow.css";import "./mv-export.css";
 type Mode="music"|"karaoke";type VideoFormat="landscape"|"vertical";type Row={time:number;end:number;countdown?:boolean;original:string;literal:string;vietnamese:string};type Motion="cinematic"|"pan"|"parallax"|"still";type Atmosphere="auto"|"rain"|"fog"|"petals"|"leaves"|"birds"|"fireflies"|"snow"|"bokeh"|"rays"|"embers"|"stars"|"dust"|"none";type AppliedAtmosphere=Exclude<Atmosphere,"auto">;type LineKey="original"|"literal"|"vietnamese";type PresetKey="period"|"modern"|"minimal"|"romantic"|"poetic"|"floral";type TextStyle={fontFamily:string;fontSize:number;color:string;fontWeight?:number;fontStyle?:"normal"|"italic";letterSpacing?:string};type FormatPositions=Record<LineKey,number>&{imageScale?:number;imageBrightness?:number;imageSharpness?:number;lyricSyncOffset?:number;audioHeadPadding?:number;karaokeLines?:1|2;karaokePosition?:number;karaoke?:KaraokeAppearance};type TextPositions=Record<VideoFormat,FormatPositions>;
@@ -22,10 +22,7 @@ const fontStack=(font:string)=>`"${safeFont(font)}", "Segoe UI", Arial, sans-ser
 // Apply that measured 8/9 conversion so the scaled preview matches the final MP4.
 const assToCssFontScale=8/9;
 const sanitizeTextStyles=(styles:Record<LineKey,TextStyle>):Record<LineKey,TextStyle>=>({original:{...styles.original,fontFamily:safeFont(styles.original.fontFamily)},literal:{...styles.literal,fontFamily:safeFont(styles.literal.fontFamily)},vietnamese:{...styles.vietnamese,fontFamily:safeFont(styles.vietnamese.fontFamily)}});
-const tamBaiKaraoke={karaokeLines:2 as const,karaokePosition:75.3,karaoke:{
- fontFamily:"Arial",fontSize:68.5,gap:90,outlineWidth:5,shadowSize:2.5,
- waitingColor:"#ffffff",highlightColor:"#ff4314",outlineColor:"#0101d1",highlightOutlineColor:"#ffffff",shadowColor:"#000000",
-}};
+const karaokeDefaults={karaokeLines:2 as const,karaokePosition:73,karaoke:defaultKaraoke};
 function titleFromFile(fileName:string,date:number){
  const stem=fileName.replace(/\.[^.]+$/,"").trim()||fileName;
  const day=new Date(date).toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"});
@@ -37,9 +34,9 @@ function savedTitleInfo(project:SavedProject){
  const custom=project.customTitle??!!(project.name?.trim()&&!["Dự án MV mới","Dự án chưa đặt tên"].includes(project.name));
  return {date,file,custom,title:custom?project.name:titleFromFile(file,date)};
 }
-const defaultTextPositions:TextPositions={landscape:{...tamBaiKaraoke,original:6,literal:13,vietnamese:82,imageScale:100,imageBrightness:110,imageSharpness:25,lyricSyncOffset:0,audioHeadPadding:0},vertical:{...tamBaiKaraoke,original:48,literal:60,vietnamese:72,imageScale:100,imageBrightness:110,imageSharpness:25,lyricSyncOffset:0,audioHeadPadding:0}};
+const defaultTextPositions:TextPositions={landscape:{...karaokeDefaults,original:6,literal:13,vietnamese:82,imageScale:100,imageBrightness:110,imageSharpness:25,lyricSyncOffset:0,audioHeadPadding:0},vertical:{...karaokeDefaults,original:48,literal:60,vietnamese:72,imageScale:100,imageBrightness:110,imageSharpness:25,lyricSyncOffset:0,audioHeadPadding:0}};
 function restoreKaraokeSettings(saved:FormatPositions|undefined,mode:Mode):Partial<FormatPositions>{
- if(!saved?.karaoke)return tamBaiKaraoke;
+ if(!saved?.karaoke)return karaokeDefaults;
  return {karaoke:sanitizeKaraoke(saved.karaoke),karaokeLines:2,karaokePosition:saved.karaokePosition??saved.vietnamese};
 }
 const sanitizeTextPositions=(value:TextPositions|undefined,mode:Mode):TextPositions=>({landscape:{...restoreKaraokeSettings(value?.landscape,mode),original:clampPosition(value?.landscape?.original??defaultTextPositions.landscape.original),literal:clampPosition(value?.landscape?.literal??defaultTextPositions.landscape.literal),vietnamese:clampPosition(value?.landscape?.vietnamese??defaultTextPositions.landscape.vietnamese),imageScale:clampImageScale(value?.landscape?.imageScale??100),imageBrightness:clampImageBrightness(value?.landscape?.imageBrightness??110),imageSharpness:clampImageSharpness(value?.landscape?.imageSharpness??25),lyricSyncOffset:clampLyricLead(value?.landscape?.lyricSyncOffset??0),audioHeadPadding:clampAudioHeadPadding(value?.landscape?.audioHeadPadding??0)},vertical:{...restoreKaraokeSettings(value?.vertical,mode),original:clampPosition(value?.vertical?.original??defaultTextPositions.vertical.original),literal:clampPosition(value?.vertical?.literal??defaultTextPositions.vertical.literal),vietnamese:clampPosition(value?.vertical?.vietnamese??defaultTextPositions.vertical.vietnamese),imageScale:clampImageScale(value?.vertical?.imageScale??100),imageBrightness:clampImageBrightness(value?.vertical?.imageBrightness??110),imageSharpness:clampImageSharpness(value?.vertical?.imageSharpness??25),lyricSyncOffset:clampLyricLead(value?.vertical?.lyricSyncOffset??0),audioHeadPadding:clampAudioHeadPadding(value?.vertical?.audioHeadPadding??0)}});

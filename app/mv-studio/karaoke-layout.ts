@@ -1,5 +1,5 @@
 export type KaraokeAppearance={fontFamily:string;fontSize:number;gap:number;waitingColor:string;highlightColor:string;outlineColor:string;highlightOutlineColor:string;shadowColor:string;outlineWidth:number;shadowSize:number};
-export const defaultKaraoke:KaraokeAppearance={fontFamily:"Arial Narrow",fontSize:48,gap:64,waitingColor:"#ffffff",highlightColor:"#ff1616",outlineColor:"#11116b",highlightOutlineColor:"#ffffff",shadowColor:"#000000",outlineWidth:2.5,shadowSize:3};
+export const defaultKaraoke:KaraokeAppearance={fontFamily:"Arial",fontSize:70,gap:90,waitingColor:"#ffffff",highlightColor:"#ff4314",outlineColor:"#0101d1",highlightOutlineColor:"#ffffff",shadowColor:"#000000",outlineWidth:5,shadowSize:2.5};
 export function sanitizeKaraoke(value?:Partial<KaraokeAppearance>):KaraokeAppearance{
  const result={...defaultKaraoke,...value};
  for(const key of ["waitingColor","highlightColor","outlineColor","highlightOutlineColor","shadowColor"] as const)if(!/^#[0-9a-f]{6}$/i.test(result[key]))result[key]=defaultKaraoke[key];
