@@ -25,10 +25,10 @@ export function karaokeSchedule<T extends {time:number;end:number;countdown?:boo
  });
  let verseStart=0;
  return slots.map((row,index)=>{
-  if(startsVerse[index])verseStart=index;
-  const showStart=index-verseStart<2?rows[verseStart].time:Math.min(row.time,slots[index-2].showEnd);
+  if(index===0||row.time-rows[index-1].end>=3||row.cueStart!==undefined)verseStart=index;
+  const showStart=index-verseStart<2?rows[verseStart].time:Math.min(row.time,Math.max(rows[index-1].time,slots[index-2].showEnd));
   const visibleFrom=row.cueStart!==undefined?row.time:Math.max(showStart,cues[index-1]!==undefined?rows[index-1].time:0);
-  return {...row,showStart:visibleFrom,fadeIn:Math.min(.2,Math.max(0,row.time-visibleFrom))};
+  return {...row,waitEnd:rows[index-1]?.end??row.time,showStart:visibleFrom,fadeIn:Math.min(.2,Math.max(0,row.time-visibleFrom))};
  });
 }
 export function karaokeOpacity(row:{showStart:number;showEnd:number;fadeStart:number;fadeIn:number},time:number){

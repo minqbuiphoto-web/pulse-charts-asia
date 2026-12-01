@@ -147,7 +147,7 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
     shadow_color = ass_color(appearance.get("shadowColor"), "#000000")
     if mode == "karaoke":
         vietnamese = {**vietnamese, "color": readable_karaoke_color(vietnamese.get("color"))}
-    if mode == "karaoke" and positions.get("karaokeLines") == 2:
+    if mode == "karaoke":
         vietnamese = {**vietnamese, "fontFamily": appearance.get("fontFamily", "Arial Narrow"), "fontSize": setting("fontSize", 48, 12, 80), "fontWeight": 700, "fontStyle": "normal", "letterSpacing": "0", "color": appearance.get("highlightColor", "#ff1616")}
     defaults = {"original": 48 if height > width else 6, "literal": 60 if height > width else 13, "vietnamese": 72 if height > width else 82}
     def position_margin(key: str) -> int:
@@ -173,7 +173,7 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             spacing = 0
         spacing = max(-10, min(20, spacing))
         outline = 3 if height >= 1080 else 2
-        if name == "Vietnamese" and mode == "karaoke" and positions.get("karaokeLines") == 2:
+        if name == "Vietnamese" and mode == "karaoke":
             return f"Style: {name},{font},{size},{color},{waiting_color},{outline_color},{shadow_color},-1,0,0,0,100,100,0,0,1,{setting('outlineWidth', 2.5, 0, 6)/2:g},{setting('shadowSize', 3, 0, 10):g},{alignment},{round(width*.08)},{round(width*.08)},{margin_v},1"
         # SecondaryColour is the not-yet-sung karaoke colour. Normal MV text does
         # not use it, while ASS \kf fills it progressively with PrimaryColour.
@@ -217,7 +217,7 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
                 events.append(f"Dialogue: 0,{ass_time(label_start)},{ass_time(first_start)},Literal,,0,0,0,,Nghĩa dịch sát ý")
             if mode == "music":
                 events.append(f"Dialogue: 0,{ass_time(label_start)},{ass_time(first_start)},Vietnamese,,0,0,0,,Lời Việt")
-    two_lines = mode == "karaoke" and positions.get("karaokeLines") == 2
+    two_lines = mode == "karaoke"
     def row_time(row, key):
         return max(intro_duration, float(row.get(key, 0)) - (0 if output_timeline else clip_start - intro_duration) - export_lyric_lead)
     gap = setting("gap", 64, 20, 240) / height * 100
@@ -263,10 +263,10 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
         sweep_end = end
         placement = ""
         if two_lines:
-            if starts_verse[row_index]:
+            if row_index == 0 or start - row_time(visible_rows[row_index-1], "end") >= 3 or row_index in cues:
                 verse_start = row_index
             display_start = (row_time(visible_rows[verse_start], "time") if row_index-verse_start < 2
-                             else min(start, transitions[row_index-2][1]))
+                             else min(start, max(row_time(visible_rows[row_index-1], "time"), transitions[row_index-2][1])))
             fade_start, end = transitions[row_index]
             y = height * (top + (row_index % 2) * gap) / 100
             alignment = 7 if row_index % 2 == 0 else 9
@@ -275,9 +275,10 @@ def write_ass_subtitles(target: Path, rows: list[dict], styles: dict, positions:
             waiting_text = ass_escape(row.get("vietnamese", ""))
             if row_index-1 in cues:
                 display_start = max(display_start, row_time(visible_rows[row_index-1], "time"))
-            if waiting_text and row_index not in cues and display_start < start:
+            wait_end = min(start, row_time(visible_rows[row_index-1], "end")) if row_index else start
+            if waiting_text and row_index not in cues and display_start < wait_end:
                 fade_in = round(min(.2, start - display_start) * 1000)
-                events.append(f"Dialogue: 0,{ass_time(display_start)},{ass_time(start)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&\\fad({fade_in},0)}}{waiting_text}")
+                events.append(f"Dialogue: 0,{ass_time(display_start)},{ass_time(wait_end)},Vietnamese,,0,0,0,,{placement}{{\\1c{waiting_color}&\\fad({fade_in},0)}}{waiting_text}")
         original_text = ass_escape(row.get("original", ""))
         literal_text = ass_escape(row.get("literal", ""))
         vietnamese_text = ass_escape(row.get("vietnamese", ""))
