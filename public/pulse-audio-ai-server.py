@@ -2071,6 +2071,101 @@ def tone_render(background_tasks: BackgroundTasks, file: UploadFile = File(...),
         raise HTTPException(422, "Chưa xuất được WAV. Kiểm tra file và kết nối Internet cho lần tải Rubber Band đầu tiên.")
 
 
+suno_window_lock = Lock()
+
+
+def suno_song_url(value):
+    from urllib.parse import urlsplit
+    try:
+        url = urlsplit(value.strip())
+        if (url.scheme == "https" and url.netloc.lower() in ("suno.com", "www.suno.com")
+                and re.fullmatch(r"/(?:song/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|s/[a-z0-9_-]{1,128})/?", url.path, re.I)):
+            return "https://suno.com" + url.path
+    except ValueError:
+        pass
+    raise HTTPException(400, "Hãy dán link bài hát suno.com/song/... hoặc suno.com/s/...")
+
+
+def receive_suno_wav(context, song_url, destination):
+    import time
+    from urllib.parse import urlsplit
+    import soundfile as sf
+
+    downloads = []
+    def watch(page):
+        def received(download):
+            if urlsplit(page.url).hostname in ("www.suno.com", "suno.com"):
+                downloads.append(download)
+        page.on("download", received)
+
+    for page in context.pages:
+        watch(page)
+    context.on("page", watch)
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto(song_url, wait_until="commit", timeout=45000)
+    deadline = time.monotonic() + 480
+    while not downloads:
+        if not context.pages:
+            raise HTTPException(409, "Bạn đã đóng cửa sổ Suno trước khi tải WAV.")
+        if time.monotonic() >= deadline:
+            raise HTTPException(408, "Hết thời gian chờ Suno. Mở lại bài và chọn tải WAV.")
+        context.pages[0].wait_for_timeout(250)
+    download = downloads[0]
+    download.save_as(destination)
+    try:
+        info = sf.info(str(destination))
+        if (info.format not in ("WAV", "WAVEX", "RF64") or info.frames <= 0
+                or not (info.subtype.startswith("PCM_") or info.subtype in ("FLOAT", "DOUBLE"))):
+            raise ValueError("not an uncompressed WAV")
+    except (RuntimeError, ValueError):
+        raise HTTPException(422, "File Suno trả về chưa phải WAV không nén. Hãy chọn Download WAV Audio.")
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", download.suggested_filename).strip(". ")
+    return (Path(name).stem or "Suno")[:150] + ".wav"
+
+
+@app.post("/audio-lab/suno-wav")
+def suno_wav(request: Request, background_tasks: BackgroundTasks, url: str = Form(...)):
+    if request.headers.get("origin") not in WEB_ORIGINS or request.headers.get("x-pulse-suno") != "wav":
+        raise HTTPException(403, "Mở công cụ từ trang Audio Lab.")
+    song_url = suno_song_url(url)
+    if not suno_window_lock.acquire(blocking=False):
+        raise HTTPException(409, "Đang có một cửa sổ tải Suno. Hãy hoàn tất hoặc đóng cửa sổ đó.")
+    work = None
+    try:
+        from playwright.sync_api import sync_playwright, Error as BrowserError
+        work = Path(tempfile.mkdtemp())
+        target = work / "export.wav"
+        with sync_playwright() as browser:
+            profile = Path(__file__).resolve().parent / "suno-browser-profile"
+            for channel in ("msedge", "chrome"):
+                try:
+                    context = browser.chromium.launch_persistent_context(str(profile), channel=channel,
+                              headless=False, accept_downloads=True, no_viewport=True)
+                    break
+                except BrowserError:
+                    if channel == "chrome":
+                        raise HTTPException(503, "Không mở được Edge hoặc Chrome. Kiểm tra trình duyệt trên máy.")
+            try:
+                filename = receive_suno_wav(context, song_url, target)
+            finally:
+                context.close()
+        background_tasks.add_task(shutil.rmtree, work, True)
+        return FileResponse(target, media_type="audio/wav", filename=filename, background=background_tasks)
+    except ImportError:
+        raise HTTPException(503, "Cần cập nhật bộ xử lý Audio Lab để mở Suno.")
+    except HTTPException:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+        raise
+    except Exception:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+        logging.exception("Suno WAV window closed or download failed")
+        raise HTTPException(422, "Chưa nhận được WAV. Kiểm tra bài, tài khoản và tùy chọn tải trong cửa sổ Suno.")
+    finally:
+        suno_window_lock.release()
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=8765)

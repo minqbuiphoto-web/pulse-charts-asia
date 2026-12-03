@@ -25,6 +25,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
+"%PYTHON_EXE%" -m pip install "playwright>=1.50,<2"
+if errorlevel 1 exit /b 1
+
 echo Dang cai Matchering mien phi trong moi truong rieng...
 "%PYTHON_EXE%" -m venv "%ENGINE_DIR%\matchering-venv"
 if errorlevel 1 exit /b 1

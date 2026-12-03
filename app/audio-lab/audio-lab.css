@@ -22,3 +22,4 @@
 @media(max-width:600px){.tone-card .guide-settings{grid-template-columns:minmax(0,1fr)}}
 
 .pitch-presets{margin-top:14px}.pitch-presets button[aria-pressed=true]{border-color:var(--audio-lime);color:var(--audio-lime)}
+.suno-card>header.suno-wav-heading{display:block}.suno-card>header.suno-wav-heading p{font-size:14px}.suno-card .suno-link-form button{min-height:44px;font-size:12px}.suno-card .suno-link-form label{font-size:11px}

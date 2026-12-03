@@ -4,6 +4,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 
 
 import ToneTempo from './tone-tempo';
+import SunoWav from './suno-wav';
 import MixEnhancer from "./mix-enhancer";
 type AudioResult = { url: string; name: string; details: string };
 
@@ -15,6 +16,7 @@ export default function AudioProTools() {
     <ToneTempo/>
     <BeatExtractor/>
     <MixEnhancer/>
+    <SunoWav/>
   </section>;
 }
 
