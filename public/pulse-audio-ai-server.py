@@ -2071,9 +2071,6 @@ def tone_render(background_tasks: BackgroundTasks, file: UploadFile = File(...),
         raise HTTPException(422, "Chưa xuất được WAV. Kiểm tra file và kết nối Internet cho lần tải Rubber Band đầu tiên.")
 
 
-suno_window_lock = Lock()
-
-
 def suno_song_url(value):
     from urllib.parse import urlsplit
     try:
@@ -2086,84 +2083,183 @@ def suno_song_url(value):
     raise HTTPException(400, "Hãy dán link bài hát suno.com/song/... hoặc suno.com/s/...")
 
 
-def receive_suno_wav(context, song_url, destination):
-    import time
+def public_suno_get(url, media=False):
+    import requests
+    from urllib.parse import urljoin, urlsplit
+
+    hosts = {"suno.com", "www.suno.com"} if not media else {
+        "cdn1.suno.ai", "cdn1.suno.com", "cdn-o.suno.com", "d2lwuy8qc234o3.cloudfront.net",
+    }
+    for _ in range(5):
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.netloc.lower() not in hosts:
+            raise HTTPException(422, "Nguồn tải không thuộc máy chủ Suno được hỗ trợ.")
+        response = requests.get(url, stream=True, allow_redirects=False, timeout=(10, 35))
+        if response.is_redirect:
+            url = urljoin(url, response.headers["Location"])
+            response.close()
+            continue
+        if not response.ok:
+            response.close()
+            raise HTTPException(422, "Suno chưa cung cấp bản phát công khai cho link này.")
+        return response
+    raise HTTPException(422, "Link Suno chuyển hướng quá nhiều lần.")
+
+
+def suno_public_track(link):
     from urllib.parse import urlsplit
-    import soundfile as sf
-
-    downloads = []
-    def watch(page):
-        def received(download):
-            if urlsplit(page.url).hostname in ("www.suno.com", "suno.com"):
-                downloads.append(download)
-        page.on("download", received)
-
-    for page in context.pages:
-        watch(page)
-    context.on("page", watch)
-    page = context.pages[0] if context.pages else context.new_page()
-    page.goto(song_url, wait_until="commit", timeout=45000)
-    deadline = time.monotonic() + 480
-    while not downloads:
-        if not context.pages:
-            raise HTTPException(409, "Bạn đã đóng cửa sổ Suno trước khi tải WAV.")
-        if time.monotonic() >= deadline:
-            raise HTTPException(408, "Hết thời gian chờ Suno. Mở lại bài và chọn tải WAV.")
-        context.pages[0].wait_for_timeout(250)
-    download = downloads[0]
-    download.save_as(destination)
-    try:
-        info = sf.info(str(destination))
-        if (info.format not in ("WAV", "WAVEX", "RF64") or info.frames <= 0
-                or not (info.subtype.startswith("PCM_") or info.subtype in ("FLOAT", "DOUBLE"))):
-            raise ValueError("not an uncompressed WAV")
-    except (RuntimeError, ValueError):
-        raise HTTPException(422, "File Suno trả về chưa phải WAV không nén. Hãy chọn Download WAV Audio.")
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", download.suggested_filename).strip(". ")
-    return (Path(name).stem or "Suno")[:150] + ".wav"
-
-
-@app.post("/audio-lab/suno-wav")
-def suno_wav(request: Request, background_tasks: BackgroundTasks, url: str = Form(...)):
-    if request.headers.get("origin") not in WEB_ORIGINS or request.headers.get("x-pulse-suno") != "wav":
-        raise HTTPException(403, "Mở công cụ từ trang Audio Lab.")
-    song_url = suno_song_url(url)
-    if not suno_window_lock.acquire(blocking=False):
-        raise HTTPException(409, "Đang có một cửa sổ tải Suno. Hãy hoàn tất hoặc đóng cửa sổ đó.")
-    work = None
-    try:
-        from playwright.sync_api import sync_playwright, Error as BrowserError
-        work = Path(tempfile.mkdtemp())
-        target = work / "export.wav"
-        with sync_playwright() as browser:
-            profile = Path(__file__).resolve().parent / "suno-browser-profile"
-            for channel in ("msedge", "chrome"):
-                try:
-                    context = browser.chromium.launch_persistent_context(str(profile), channel=channel,
-                              headless=False, accept_downloads=True, no_viewport=True)
-                    break
-                except BrowserError:
-                    if channel == "chrome":
-                        raise HTTPException(503, "Không mở được Edge hoặc Chrome. Kiểm tra trình duyệt trên máy.")
+    decoder = json.JSONDecoder()
+    with public_suno_get(link) as response:
+        canonical = suno_song_url(response.url)
+        song_id = urlsplit(canonical).path.rstrip("/").split("/")[-1]
+        page = bytearray()
+        for chunk in response.iter_content(65536):
+            page.extend(chunk)
+            if len(page) > 8 * 1024 * 1024:
+                raise HTTPException(422, "Trang bài hát vượt kích thước hỗ trợ.")
+    html = page.decode("utf-8", errors="replace")
+    fragments = []
+    for match in re.finditer(r'self\.__next_f\.push\(', html):
+        try:
+            item, _ = decoder.raw_decode(html, match.end())
+            if isinstance(item, list) and len(item) == 2 and isinstance(item[1], str):
+                fragments.append(item[1])
+        except ValueError:
+            continue
+    for content in ("".join(fragments), html):
+        for match in re.finditer(r'"data"\s*:\s*(?=\{)', content):
             try:
-                filename = receive_suno_wav(context, song_url, target)
-            finally:
-                context.close()
+                track, _ = decoder.raw_decode(content, match.end())
+            except ValueError:
+                continue
+            if track.get("id") != song_id:
+                continue
+            sources = [m["url"] for m in track.get("media_urls") or []
+                       if isinstance(m, dict) and m.get("delivery") in (None, "progressive") and isinstance(m.get("url"), str)]
+            if isinstance(track.get("audio_url"), str):
+                sources.append(track["audio_url"])
+            def rank(address):
+                path = urlsplit(address).path.lower()
+                return next((i for i, ext in enumerate((".wav", ".flac", ".m4a", ".ogg", ".mp3")) if path.endswith(ext)), 99)
+            available = sorted((address for address in sources if rank(address) < 99), key=rank)
+            if available:
+                return str(track.get("title") or song_id), song_id, available
+    raise HTTPException(422, "Không tìm thấy nguồn nhạc công khai của đúng bài hát này.")
+
+
+def save_public_player_audio(song_id, path):
+    from playwright.sync_api import sync_playwright, Error as BrowserError
+
+    if not re.fullmatch(r"[0-9a-f-]{36}", song_id, re.I):
+        raise HTTPException(422, "Không xác định được mã bài Suno.")
+    with sync_playwright() as driver:
+        for channel in ("msedge", "chrome"):
+            try:
+                browser = driver.chromium.launch(channel=channel, headless=True)
+                break
+            except BrowserError:
+                if channel == "chrome":
+                    raise HTTPException(503, "Cần Edge hoặc Chrome để đọc bản phát công khai.")
+        try:
+            page = browser.new_page(accept_downloads=True)
+            page.goto("https://suno.com/embed/" + song_id, wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_function("!!document.querySelector('audio')?.currentSrc", timeout=30000)
+            button = page.get_by_role("button").first
+            button.click(timeout=20000)
+            ready = """() => {const a=document.querySelector('audio');
+                return a && !a.mediaKeys && a.readyState >= 2 && Number.isFinite(a.duration) && a.duration > 0;}"""
+            try:
+                page.wait_for_function(ready, timeout=6000)
+            except BrowserError:
+                button.click(timeout=10000)
+                page.wait_for_function(ready, timeout=30000)
+            duration = page.locator("audio").first.evaluate("a=>a.duration")
+            if duration > 1800:
+                raise HTTPException(422, "Bản phát dài hơn 30 phút.")
+            with page.expect_download(timeout=(duration + 90)*1000) as download:
+                page.evaluate("""async () => {
+                    const a=document.querySelector('audio');
+                    if(a.mediaKeys || !MediaRecorder.isTypeSupported('audio/webm;codecs=pcm')) throw Error('PCM unavailable');
+                    a.pause();
+                    if(a.currentTime>0) {
+                        const seek=new Promise(resolve=>a.addEventListener('seeked', resolve,{once:true}));
+                        a.currentTime=0; await Promise.race([seek,new Promise(r=>setTimeout(r,4000))]);
+                    }
+                    const stream=a.captureStream();
+                    if(!stream.getAudioTracks().length) throw Error('No public audio');
+                    const rec=new MediaRecorder(stream,{mimeType:'audio/webm;codecs=pcm'});
+                    const chunks=[];
+                    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+                    const ended=new Promise((resolve,reject)=>{
+                        a.onended=resolve;a.onerror=()=>reject(Error('Playback error'));
+                        rec.onerror=()=>reject(Error('Recording error'));
+                    });
+                    const stopped=new Promise(resolve=>{rec.onstop=resolve});
+                    rec.start(1000);
+                    const timeout=new Promise((_,reject)=>setTimeout(()=>reject(Error('Playback timeout')),(a.duration+60)*1000));
+                    await a.play(); await Promise.race([ended,timeout]);rec.stop();await stopped;
+                    const file=document.createElement('a');file.href=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));
+                    file.download='public-playback.webm';file.click();
+                }""")
+            download.value.save_as(path)
+            return duration
+        finally:
+            browser.close()
+
+
+@app.post("/audio-lab/suno-public-wav")
+def suno_public_wav(request: Request, background_tasks: BackgroundTasks, url: str = Form(...)):
+    import soundfile as sf
+    import requests
+    if request.headers.get("origin") not in WEB_ORIGINS or request.headers.get("x-pulse-suno") != "wav":
+        raise HTTPException(403, "Mở công cụ từ Audio Lab.")
+    link = suno_song_url(url)
+    work = Path(tempfile.mkdtemp())
+    try:
+        title, song_id, sources = suno_public_track(link)
+        source = work / "source"
+        for address in sources:
+            try:
+                with public_suno_get(address, media=True) as response, source.open("wb") as output:
+                    for chunk in response.iter_content(262144):
+                        output.write(chunk)
+                        if output.tell() > 500 * 1024 * 1024:
+                            raise HTTPException(413, "Nguồn âm thanh vượt quá 500 MB.")
+                break
+            except (HTTPException, requests.RequestException):
+                if address == sources[-1]:
+                    raise
+        try:
+            info = sf.info(str(source))
+            pcm = info.format in ("WAV", "WAVEX", "RF64") and info.frames > 0 and (
+                info.subtype.startswith("PCM_") or info.subtype in ("FLOAT", "DOUBLE"))
+        except RuntimeError:
+            pcm = False
+        target = source
+        if not pcm:
+            target = work / "decoded.wav"
+            command = [ffmpeg_executable(), "-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe",
+                       "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,mp3,wav,flac,ogg,matroska,webm", "-i", str(source),
+                       "-map", "0:a:0", "-vn", "-c:a", "pcm_s24le", str(target)]
+            try:
+                subprocess.run(command, check=True, capture_output=True, timeout=600)
+            except subprocess.CalledProcessError:
+                duration = save_public_player_audio(song_id, source)
+                subprocess.run(command, check=True, capture_output=True, timeout=600)
+                if abs(sf.info(str(target)).duration - duration) > 2:
+                    raise HTTPException(422, "Bản phát bị gián đoạn, chưa tạo được WAV đủ bài.")
+        clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title).strip(". ")[:140] or "Suno"
+        filename = clean + ("_original.wav" if pcm else "_public-audio.wav")
+        result = FileResponse(target, media_type="audio/wav", filename=filename, background=background_tasks)
         background_tasks.add_task(shutil.rmtree, work, True)
-        return FileResponse(target, media_type="audio/wav", filename=filename, background=background_tasks)
-    except ImportError:
-        raise HTTPException(503, "Cần cập nhật bộ xử lý Audio Lab để mở Suno.")
+        return result
     except HTTPException:
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
         raise
     except Exception:
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
-        logging.exception("Suno WAV window closed or download failed")
-        raise HTTPException(422, "Chưa nhận được WAV. Kiểm tra bài, tài khoản và tùy chọn tải trong cửa sổ Suno.")
-    finally:
-        suno_window_lock.release()
+        shutil.rmtree(work, ignore_errors=True)
+        logging.exception("Suno public audio download failed")
+        raise HTTPException(422, "Không tải hoặc giải mã được nguồn nhạc công khai. Hãy thử lại.")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ export default function SunoWav() {
     pending.current=controller;
     setBusy(true);setResult(null);setError("");setSetup(false);
     try {
-      const response=await fetch("http://127.0.0.1:8765/audio-lab/suno-wav",{
+      const response=await fetch("http://127.0.0.1:8765/audio-lab/suno-public-wav",{
         method:"POST",body:new URLSearchParams({url}),signal:controller.signal,headers:{"X-Pulse-Suno":"wav"}
       });
       if (!response.ok) {
@@ -45,7 +45,12 @@ export default function SunoWav() {
       const encoded=/filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
       const name=encoded?decodeURIComponent(encoded):/filename="([^"]+)"/i.exec(disposition)?.[1]||"Suno.wav";
       const blob=await response.blob();
-      if(!controller.signal.aborted) setResult({url:URL.createObjectURL(blob),name});
+      if(!controller.signal.aborted) {
+        const address=URL.createObjectURL(blob);
+        setResult({url:address,name});
+        const save=document.createElement("a");
+        save.href=address;save.download=name;save.click();
+      }
     } catch(e) {
       if(controller.signal.aborted)return;
       if(e instanceof TypeError)setSetup(true);
@@ -54,15 +59,15 @@ export default function SunoWav() {
   }
 
   return <article className="audio-pro-card suno-card">
-    <header className="suno-wav-heading"><h2>Tải WAV từ Suno</h2><p>Dán link bài hát để mở Suno trên máy. Trong cửa sổ Suno, chọn ⋯ → Download → WAV Audio bằng tài khoản Pro hoặc Premier.</p></header>
+    <header className="suno-wav-heading"><h2>Tải WAV từ Suno</h2><p>Dán link bài hát công khai để tải trực tiếp. Nếu nguồn là M4A hoặc MP3, WAV sẽ giữ chất lượng của bản phát đó.</p></header>
     <form className="suno-link-form" onSubmit={download}>
       <label htmlFor="suno-song-link">Link bài hát Suno</label>
       <div><input id="suno-song-link" type="url" required placeholder="https://suno.com/song/…" value={link} disabled={busy} onChange={e=>{setLink(e.target.value);setResult(null);setError("");setSetup(false)}}/>
-      <button disabled={busy||!link.trim()}>{busy?"Đang chờ Suno…":"Mở Suno để tải WAV"}</button></div>
+      <button disabled={busy||!link.trim()}>{busy?"Đang tải…":"Tải WAV trực tiếp"}</button></div>
     </form>
-    {busy&&<p role="status">Lần đầu, hãy đăng nhập trong cửa sổ Suno vừa mở. Khi bạn chọn tải WAV, file sẽ xuất hiện ở đây. Đóng cửa sổ đó để hủy.</p>}
+    {busy&&<p role="status">Đang chuẩn bị WAV… Với nguồn chỉ phát trực tuyến, Audio Lab cần khoảng thời gian bằng độ dài bài.</p>}
     {error&&<p role="alert">{error}</p>}
-    {setup&&<p><a href="/update-pulse-audio-engine.cmd" download>Cập nhật bộ xử lý trên máy</a> · <a href={songLink(link)} target="_blank" rel="noreferrer">Mở bài trực tiếp trên Suno</a></p>}
-    {result&&<div className="pro-result"><a href={result.url} download={result.name}>Lưu WAV · {result.name}</a></div>}
+    {setup&&<p><a href="/update-pulse-audio-engine.cmd" download>Cập nhật bộ xử lý trên máy</a></p>}
+    {result&&<div className="pro-result"><p>{result.name.endsWith("_original.wav")?"WAV gốc được trang bài hát công khai.":"WAV được giải mã từ bản nhạc công khai."}</p><a href={result.url} download={result.name}>Lưu lại WAV · {result.name}</a></div>}
   </article>;
 }
