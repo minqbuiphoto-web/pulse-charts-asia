@@ -2207,6 +2207,35 @@ def save_public_player_audio(song_id, path):
             browser.close()
 
 
+def suno_cache_files(song_id, sources):
+    from urllib.parse import urlsplit
+    directory = Path(__file__).resolve().parent / "suno-wav-cache"
+    directory.mkdir(exist_ok=True)
+    identity = [song_id, *[urlsplit(s)._replace(query="", fragment="").geturl() for s in sources]]
+    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    return directory / (key + "_original.wav"), directory / (key + "_public-audio.wav")
+
+
+def cache_suno_result(target, destination):
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False, suffix=".part") as out:
+            pending = Path(out.name)
+            with target.open("rb") as source:
+                shutil.copyfileobj(source, out)
+        pending.replace(destination)
+        total = 0
+        for entry in sorted(destination.parent.glob("*.wav"), key=lambda p: p.stat().st_mtime, reverse=True):
+            total += entry.stat().st_size
+            if total > 1024**3 and entry != destination:
+                entry.unlink(missing_ok=True)
+    except OSError:
+        logging.warning("Could not update local Suno WAV cache")
+    finally:
+        if pending:
+            pending.unlink(missing_ok=True)
+
+
 @app.post("/audio-lab/suno-public-wav")
 def suno_public_wav(request: Request, background_tasks: BackgroundTasks, url: str = Form(...)):
     import soundfile as sf
@@ -2217,7 +2246,22 @@ def suno_public_wav(request: Request, background_tasks: BackgroundTasks, url: st
     work = Path(tempfile.mkdtemp())
     try:
         title, song_id, sources = suno_public_track(link)
+        clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title).strip(". ")[:140] or "Suno"
+        original_cache, decoded_cache = suno_cache_files(song_id, sources)
+        target = work / "result.wav"
+        for entry in (original_cache, decoded_cache):
+            try:
+                shutil.copyfile(entry, target)
+            except FileNotFoundError:
+                continue
+            suffix = "_original.wav" if entry == original_cache else "_public-audio.wav"
+            background_tasks.add_task(shutil.rmtree, work, True)
+            return FileResponse(target, media_type="audio/wav", filename=clean + suffix, background=background_tasks)
         source = work / "source"
+        pcm = False
+        command = [ffmpeg_executable(), "-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe",
+                   "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,mp3,wav,flac,ogg,matroska,webm", "-i", str(source),
+                   "-map", "0:a:0", "-vn", "-c:a", "pcm_s24le", str(target)]
         for address in sources:
             try:
                 with public_suno_get(address, media=True) as response, source.open("wb") as output:
@@ -2225,30 +2269,28 @@ def suno_public_wav(request: Request, background_tasks: BackgroundTasks, url: st
                         output.write(chunk)
                         if output.tell() > 500 * 1024 * 1024:
                             raise HTTPException(413, "Nguồn âm thanh vượt quá 500 MB.")
+                try:
+                    info = sf.info(str(source))
+                    pcm = info.format in ("WAV", "WAVEX", "RF64") and info.frames > 0 and (
+                        info.subtype.startswith("PCM_") or info.subtype in ("FLOAT", "DOUBLE"))
+                except RuntimeError:
+                    pcm = False
+                if pcm:
+                    source.replace(target)
+                else:
+                    subprocess.run(command, check=True, capture_output=True, timeout=600)
                 break
-            except (HTTPException, requests.RequestException):
-                if address == sources[-1]:
+            except HTTPException as error:
+                if error.status_code == 413:
                     raise
-        try:
-            info = sf.info(str(source))
-            pcm = info.format in ("WAV", "WAVEX", "RF64") and info.frames > 0 and (
-                info.subtype.startswith("PCM_") or info.subtype in ("FLOAT", "DOUBLE"))
-        except RuntimeError:
-            pcm = False
-        target = source
-        if not pcm:
-            target = work / "decoded.wav"
-            command = [ffmpeg_executable(), "-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe",
-                       "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,mp3,wav,flac,ogg,matroska,webm", "-i", str(source),
-                       "-map", "0:a:0", "-vn", "-c:a", "pcm_s24le", str(target)]
-            try:
-                subprocess.run(command, check=True, capture_output=True, timeout=600)
-            except subprocess.CalledProcessError:
-                duration = save_public_player_audio(song_id, source)
-                subprocess.run(command, check=True, capture_output=True, timeout=600)
-                if abs(sf.info(str(target)).duration - duration) > 2:
-                    raise HTTPException(422, "Bản phát bị gián đoạn, chưa tạo được WAV đủ bài.")
-        clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title).strip(". ")[:140] or "Suno"
+            except (requests.RequestException, subprocess.CalledProcessError):
+                continue
+        else:
+            duration = save_public_player_audio(song_id, source)
+            subprocess.run(command, check=True, capture_output=True, timeout=600)
+            if abs(sf.info(str(target)).duration - duration) > 2:
+                raise HTTPException(422, "Bản phát bị gián đoạn, chưa tạo được WAV đủ bài.")
+        cache_suno_result(target, original_cache if pcm else decoded_cache)
         filename = clean + ("_original.wav" if pcm else "_public-audio.wav")
         result = FileResponse(target, media_type="audio/wav", filename=filename, background=background_tasks)
         background_tasks.add_task(shutil.rmtree, work, True)

@@ -65,7 +65,7 @@ export default function SunoWav() {
       <div><input id="suno-song-link" type="url" required placeholder="https://suno.com/song/…" value={link} disabled={busy} onChange={e=>{setLink(e.target.value);setResult(null);setError("");setSetup(false)}}/>
       <button disabled={busy||!link.trim()}>{busy?"Đang tải…":"Tải WAV trực tiếp"}</button></div>
     </form>
-    {busy&&<p role="status">Đang chuẩn bị WAV… Với nguồn chỉ phát trực tuyến, Audio Lab cần khoảng thời gian bằng độ dài bài.</p>}
+    {busy&&<p role="status">Đang kiểm tra WAV đã lưu và nguồn tải trực tiếp… Bài chỉ phát trực tuyến cần chạy hết một lần.</p>}
     {error&&<p role="alert">{error}</p>}
     {setup&&<p><a href="/update-pulse-audio-engine.cmd" download>Cập nhật bộ xử lý trên máy</a></p>}
     {result&&<div className="pro-result"><p>{result.name.endsWith("_original.wav")?"WAV gốc được trang bài hát công khai.":"WAV được giải mã từ bản nhạc công khai."}</p><a href={result.url} download={result.name}>Lưu lại WAV · {result.name}</a></div>}
