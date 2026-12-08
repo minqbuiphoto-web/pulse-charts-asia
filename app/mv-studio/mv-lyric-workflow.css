@@ -37,9 +37,26 @@
 
 .timeline-row .final-hold-duration{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:6px}
 
-.timeline-row .timeline-lyric { display:grid; grid-template-columns:minmax(0,1fr) 34px; align-items:center; gap:6px; min-width:0 }
-.timeline-row .timeline-lyric input { box-sizing:border-box; min-width:0; width:100%; padding:8px; text-align:left; font:inherit; color:inherit }
-.timeline-row .timeline-lyric .lyric-action { box-sizing:border-box; width:34px; min-width:0; height:34px; margin:0; border:1px solid #515963!important; border-radius:6px; padding:0!important; text-align:center; font-size:12px }
-@media(max-width:600px){ .timeline-row .timeline-lyric { grid-column:1/-1 } }
-.generated-timeline { container-type:inline-size }
-@container (max-width:640px){ .timeline-row .timeline-lyric { grid-column:1/-1 } }
+.generated-timeline .timeline-row {
+  grid-template-columns: 1.6ch max-content minmax(0, 1fr);
+  column-gap: 4px;
+  padding-inline: 5px;
+}
+.timeline-row .timeline-times { grid-template-columns: max-content 8px max-content; gap: 2px }
+.timeline-row .timeline-times input { box-sizing: border-box; width: 6.6ch; min-width: 0; padding: 4px 2px }
+.timeline-row .timeline-times i { padding-bottom: 5px }
+.timeline-row .timeline-lyric { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 5px; align-items: center; min-width: 0 }
+.timeline-row .timeline-lyric .lyric-action {
+  box-sizing: border-box; width: 24px; min-width: 0; height: 24px; margin: 0;
+  border: 1px solid #515963!important; border-radius: 5px; padding: 0!important; text-align: center; font-size: 10px;
+}
+.timeline-row .timeline-lyric textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 26px; max-height: 44px;
+  height: 44px; margin: 0; padding: 3px 5px; resize: none; overflow-y: auto;
+  font: 13px/18px Arial, sans-serif; color: #e9ebef; background: #07090b;
+  border: 1px solid #46502e; border-radius: 5px;
+}
+@supports (field-sizing: content) {
+  .timeline-row .timeline-lyric textarea { field-sizing: content; height: auto }
+}
+.timeline-row .timeline-lyric textarea:focus { outline: 1px solid #d6ff4b }
