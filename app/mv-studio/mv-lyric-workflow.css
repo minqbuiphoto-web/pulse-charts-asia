@@ -36,3 +36,9 @@
 .timeline-row .karaoke-row-actions{grid-column:1 / -1;justify-self:end;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:278px;max-width:100%}.timeline-row .karaoke-row-actions button{line-height:1.2;white-space:normal;text-align:center;border:1px solid #515963!important;border-radius:6px;padding:4px 8px!important;font-size:11px;letter-spacing:0}.karaoke-row-actions button:disabled{opacity:.45}.timeline-row .karaoke-row-actions button[aria-pressed=true]{background:#242d13!important;color:#d6ff4b!important;border-color:#95a949!important}
 
 .timeline-row .final-hold-duration{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:6px}
+
+.timeline-lyric { display:flex; align-items:center; gap:6px; min-width:0 }
+.timeline-lyric > :first-child { flex:1; overflow-wrap:anywhere }
+.timeline-row .timeline-lyric input { min-width:0; width:100%; text-align:left; font:inherit; color:inherit }
+.timeline-row .timeline-lyric .lyric-action { flex:none; border:1px solid #515963!important; border-radius:6px; padding:5px 8px!important; font-size:12px }
+@media(max-width:600px){ .timeline-row .timeline-lyric { grid-column:1/-1 } }
