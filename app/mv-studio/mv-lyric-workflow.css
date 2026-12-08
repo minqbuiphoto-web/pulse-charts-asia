@@ -37,8 +37,7 @@
 
 .timeline-row .final-hold-duration{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:6px}
 
-.timeline-lyric { display:flex; align-items:center; gap:6px; min-width:0 }
-.timeline-lyric > :first-child { flex:1; overflow-wrap:anywhere }
-.timeline-row .timeline-lyric input { min-width:0; width:100%; text-align:left; font:inherit; color:inherit }
-.timeline-row .timeline-lyric .lyric-action { flex:none; border:1px solid #515963!important; border-radius:6px; padding:5px 8px!important; font-size:12px }
+.timeline-row .timeline-lyric { display:grid; grid-template-columns:minmax(0,1fr) 34px; align-items:center; gap:6px; min-width:0 }
+.timeline-row .timeline-lyric input { box-sizing:border-box; min-width:0; width:100%; padding:8px; text-align:left; font:inherit; color:inherit }
+.timeline-row .timeline-lyric .lyric-action { box-sizing:border-box; width:34px; min-width:0; height:34px; margin:0; border:1px solid #515963!important; border-radius:6px; padding:0!important; text-align:center; font-size:12px }
 @media(max-width:600px){ .timeline-row .timeline-lyric { grid-column:1/-1 } }
