@@ -20,6 +20,10 @@
     "enrich:ost": "node scripts/enrich-ost-albums.mjs && node scripts/clean-ost-albums.mjs"
   },
   "dependencies": {
+    "@mediabunny/flac-encoder": "^1.66.8",
+    "@mediabunny/mp3-encoder": "^1.66.8",
+    "fft.js": "^4.0.4",
+    "mediabunny": "^1.66.8",
     "next": "16.2.6",
     "react": "19.2.6",
     "react-dom": "19.2.6"

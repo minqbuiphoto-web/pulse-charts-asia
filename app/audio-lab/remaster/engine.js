@@ -1,3 +1,4 @@
+import {analyzeAuto,applySectionEQ} from "./auto-suno.js";
 // Adapted from Suno Song Remaster (ISC); see NOTICE.md.
 import {AUDIO_CONSTANTS,DEFAULT_SETTINGS} from "./audioConstants.js";
 import {measureLUFS,calculateNormalizationGain} from "./lufs.js";
@@ -120,8 +121,9 @@ async function processAudioOffline(inputBuffer, settings) {
   const numChannels = 2;
 
   const outputLength = Math.ceil(inputBuffer.length * targetSampleRate / inputBuffer.sampleRate);
+  const delay = settings.glueCompression ? Math.floor(targetSampleRate * .006) : 0;
 
-  const offlineCtx = new OfflineAudioContext(numChannels, outputLength, targetSampleRate);
+  const offlineCtx = new OfflineAudioContext(numChannels, outputLength + delay, targetSampleRate);
 
   const source = offlineCtx.createBufferSource();
   source.buffer = inputBuffer;
@@ -143,6 +145,7 @@ async function processAudioOffline(inputBuffer, settings) {
 
   // Configure filters using shared function
   configureFilterNodes(nodes, settings);
+  if(settings.plan)applySectionEQ(nodes,settings.plan);
 
   // Glue compressor config
   if (settings.glueCompression) {
@@ -178,11 +181,11 @@ async function processAudioOffline(inputBuffer, settings) {
     .connect(nodes.lowshelf)
     .connect(nodes.midPeak)
     .connect(nodes.midPeak2)
-    .connect(nodes.highshelf)
-    .connect(nodes.compressor);
+    .connect(nodes.highshelf);
 
   // Mid-side stereo width processing (same as preview chain)
-  nodes.compressor.connect(nodes.stereoSplitter);
+  const shaped = settings.glueCompression ? nodes.highshelf.connect(nodes.compressor) : nodes.highshelf;
+  shaped.connect(nodes.stereoSplitter);
 
   nodes.stereoSplitter.connect(nodes.leftToMid, 0);
   nodes.stereoSplitter.connect(nodes.rightToMid, 1);
@@ -225,6 +228,11 @@ async function processAudioOffline(inputBuffer, settings) {
   source.start(0);
 
   let renderedBuffer = await offlineCtx.startRendering();
+  if(delay){
+    const aligned = new AudioBuffer({length:outputLength,numberOfChannels:2,sampleRate:targetSampleRate});
+    for(let ch=0;ch<2;ch++)aligned.copyToChannel(renderedBuffer.getChannelData(ch).subarray(delay),ch);
+    renderedBuffer=aligned;
+  }
 
   // Loudness normalization — measured on the fully processed (pre-limiter)
   // signal and applied before the limiter runs.
@@ -243,131 +251,89 @@ async function processAudioOffline(inputBuffer, settings) {
     }
   }
 
-  // Final limiting stage — runs last so the ceiling holds after normalization:
-  //   1. musical peak limiting (compressor-based) to control dynamics
-  //   2. true-peak (4x oversampled) clip so inter-sample peaks stay under the
-  //      ceiling — genuine dBTP compliance, not just sample-peak.
-  if (settings.truePeakLimit) {
-    renderedBuffer = await applyLimiterPass(renderedBuffer, settings.truePeakCeiling);
-    renderedBuffer = await truePeakClip(renderedBuffer, settings.truePeakCeiling);
-  }
-
+  if(settings.truePeakLimit) limitStereo(renderedBuffer,settings.truePeakCeiling-.25);
   return renderedBuffer;
 }
-function applyCeilingClip(buffer, ceilingDb) {
-  const ceilingLin = Math.pow(10, ceilingDb / 20);
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const data = buffer.getChannelData(ch);
-    for (let i = 0; i < data.length; i++) {
-      if (data[i] > ceilingLin) data[i] = ceilingLin;
-      else if (data[i] < -ceilingLin) data[i] = -ceilingLin;
+
+// Linked look-ahead with no added delay. The deque tracks the next 4 ms of peaks.
+function limitStereo(buffer,ceiling){
+  const l=buffer.getChannelData(0),r=buffer.getChannelData(1);
+  const limit=10**(ceiling/20),look=Math.round(buffer.sampleRate*.004);
+  const peaks=new Float32Array(look+2),indices=new Int32Array(look+2);
+  let head=0,tail=0,gain=1;
+  const release=Math.exp(-1/(buffer.sampleRate*.075));
+  for(let i=0;i<l.length+look;i++){
+    const out=i-look;
+    while(head<tail && indices[head%peaks.length]<out)head++;
+    if(i<l.length){
+      const p=Math.max(Math.abs(l[i]),Math.abs(r[i]));
+      while(tail>head && peaks[(tail-1)%peaks.length]<=p)tail--;
+      peaks[tail%peaks.length]=p;
+      indices[tail++%peaks.length]=i;
+    }
+    if(out<0)continue;
+    const target=limit/Math.max(limit,peaks[head%peaks.length]);
+    gain=Math.min(target,1-(1-gain)*release);
+    l[out]*=gain;
+    r[out]*=gain;
+  }
+}
+
+async function measureTruePeakDb(buffer){
+  let peak=0;
+  const block=buffer.sampleRate*12;
+  for(let start=0;start<buffer.length;start+=block){
+    const from=Math.max(0,start-64),to=Math.min(buffer.length,start+block+64);
+    const ctx=new OfflineAudioContext(2,(to-from)*4,buffer.sampleRate*4);
+    const src=ctx.createBufferSource();
+    src.buffer=buffer;
+    src.connect(ctx.destination);
+    src.start(0,from/buffer.sampleRate);
+    const up=await ctx.startRendering();
+    for(let ch=0;ch<2;ch++){
+      const data=up.getChannelData(ch);
+      for(let i=(start-from)*4;i<Math.min(data.length,(start+block-from)*4);i++)peak=Math.max(peak,Math.abs(data[i]));
     }
   }
+  return 20*Math.log10(peak);
 }
-async function resampleBuffer(buffer, targetRate) {
-  if (buffer.sampleRate === targetRate) return buffer;
-  const frames = Math.max(1, Math.round(buffer.length * targetRate / buffer.sampleRate));
-  const ctx = new OfflineAudioContext(buffer.numberOfChannels, frames, targetRate);
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  src.connect(ctx.destination);
-  src.start(0);
-  return ctx.startRendering();
+
+export async function decodeTrack(file){
+  const decoder=new OfflineAudioContext(2,1,44100);
+  const buffer=await decoder.decodeAudioData(await file.arrayBuffer());
+  if(buffer.duration<.4||buffer.duration>900)throw new Error("Chọn bài từ 0,4 giây đến 15 phút.");
+  if(buffer.numberOfChannels>2)throw new Error("Hãy chọn bản mono hoặc stereo.");
+  if(buffer.numberOfChannels===2)return buffer;
+  const stereo=decoder.createBuffer(2,buffer.length,44100);
+  for(let ch=0;ch<2;ch++)stereo.copyToChannel(buffer.getChannelData(0),ch);
+  return stereo;
 }
-function peakOf(buffer) {
-  let peak = 0;
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const d = buffer.getChannelData(ch);
-    for (let i = 0; i < d.length; i++) {
-      const a = Math.abs(d[i]);
-      if (a > peak) peak = a;
+
+export async function remasterFile(file,options){
+  const input=await decodeTrack(file);
+  const before=measureLUFS(input).integratedLUFS;
+  if(!Number.isFinite(before))throw new Error("Không đo được âm thanh trong file này.");
+  const plan=options.auto?analyzeAuto(input,options.genre):undefined;
+  const settings={...DEFAULT_SETTINGS,...(plan?{plan,stereoWidth:plan.stereoWidth,targetLufs:options.targetLufs}:options),
+    sampleRate:44100,bitDepth:24,normalizeLoudness:true,truePeakLimit:true,truePeakCeiling:-1,centerBass:true};
+  const output=await processAudioOffline(input,settings);
+  let peak=await measureTruePeakDb(output);
+  // Small margin for variation between true-peak oversampling filters.
+  if(peak>-1.25){
+    const gain=10**((-1.25-peak)/20);
+    for(let ch=0;ch<2;ch++){
+      const data=output.getChannelData(ch);
+      for(let i=0;i<data.length;i++)data[i]*=gain;
     }
+    peak=-1.25;
   }
-  return peak;
-}
-async function measureTruePeakDb(buffer) {
-  const up = await resampleBuffer(buffer, buffer.sampleRate * 4);
-  const peak = peakOf(up);
-  return peak > 0 ? 20 * Math.log10(peak) : -Infinity;
-}
-async function truePeakClip(buffer, ceilingDb) {
-  const OS = 4;
-  const baseRate = buffer.sampleRate;
-  const ceilingLin = Math.pow(10, ceilingDb / 20);
-
-  const up = await resampleBuffer(buffer, baseRate * OS);
-
-  if (peakOf(up) <= ceilingLin) {
-    return buffer; // already true-peak compliant — leave the audio alone
-  }
-
-  // Clip inter-sample overshoots in the oversampled domain, then come back.
-  applyCeilingClip(up, ceilingDb);
-  const out = await resampleBuffer(up, baseRate);
-
-  // Guard against any tiny ripple introduced by the downsampling filter.
-  applyCeilingClip(out, ceilingDb);
-  return out;
-}
-async function applyLimiterPass(buffer, ceiling) {
-  const ctx = new OfflineAudioContext(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = ceiling;
-  limiter.knee.value = 0;
-  limiter.ratio.value = AUDIO_CONSTANTS.LIMITER_RATIO;
-  limiter.attack.value = AUDIO_CONSTANTS.LIMITER_ATTACK;
-  limiter.release.value = AUDIO_CONSTANTS.LIMITER_RELEASE;
-
-  src.connect(limiter).connect(ctx.destination);
-  src.start(0);
-  return ctx.startRendering();
-}
-export async function remasterFile(file, options) {
- const decoder=new AudioContext();
- let input;
- try { input=await decoder.decodeAudioData(await file.arrayBuffer()); } finally { await decoder.close(); }
- if(input.duration<0.4)throw new Error("File quá ngắn để đo loudness.");
- if(input.duration>900)throw new Error("Hãy chọn bài dài tối đa 15 phút.");
- if(options.auto) options={...options,...analyzeAuto(input)};
- const settings={...DEFAULT_SETTINGS,sampleRate:44100,bitDepth:24,normalizeLoudness:true,truePeakLimit:true,truePeakCeiling:-1,centerBass:true,...options};
- const before=measureLUFS(input).integratedLUFS;
- const output=await processAudioOffline(input,settings);
- // Measure again after the resampling filter; apply a uniform safety gain if needed.
- const peak=await measureTruePeakDb(output);
- if(peak>-1) {
-  const gain=Math.pow(10,(-1.05-peak)/20);
-  for(let ch=0;ch<output.numberOfChannels;ch++){const data=output.getChannelData(ch);for(let i=0;i<data.length;i++)data[i]*=gain;}
- }
- const after=measureLUFS(output).integratedLUFS;
- return {blob:new Blob([encodeWAV(output,{bitDepth:24})],{type:"audio/wav"}),before,after};
+  const after=measureLUFS(output).integratedLUFS;
+  const blob=new Blob([encodeWAV(output,{bitDepth:24})],{type:"audio/wav"});
+  return {blob,input,output,before,after,peak,sections:plan?.sections||[],width:settings.stereoWidth};
 }
 
-
-function analyzeAuto(buffer) {
- // Sample windows across the song. Conservative spectral balance heuristics,
- // not a model trained on a particular Suno version.
- const energy=[0,0,0,0,0];let mid=0,side=0;
- const n=512,rate=buffer.sampleRate;
- for(let w=0;w<24;w++){
-  const start=Math.floor((buffer.length-n)*w/24),samples=new Float64Array(n);
-  for(let i=0;i<n;i++){
-   const l=buffer.getChannelData(0)[start+i],r=buffer.getChannelData(buffer.numberOfChannels>1?1:0)[start+i];
-   mid+=(l+r)*(l+r);side+=(l-r)*(l-r);samples[i]=(l+r)*0.5*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)));
-  }
-  for(let k=1;k<n/2;k++){
-   const hz=k*rate/n;if(hz>16000)break;
-   let re=0,im=0;for(let i=0;i<n;i++){const phase=2*Math.PI*k*i/n;re+=samples[i]*Math.cos(phase);im-=samples[i]*Math.sin(phase)}
-   const band=hz<180?0:hz<500?1:hz<2500?2:hz<7000?3:4;energy[band]+=re*re+im*im;
-  }
- }
- const total=energy.reduce((a,b)=>a+b,0)||1,ratio=energy.map(v=>v/total);
- const dull=ratio[3]+ratio[4]<0.08,sharp=ratio[3]+ratio[4]>0.38;
- return {eqLow:0,eqLowMid:ratio[1]>0.32?-1.5:0,eqMid:0,eqHighMid:sharp?-1:dull?0.5:0,eqHigh:sharp?-1:dull?1:0,
- cutMud:false,tameHarsh:false,addAir:false,glueCompression:false,
- stereoWidth:buffer.numberOfChannels>1&&side>mid*0.01&&side<mid*0.5?108:100,
- targetLufs:-14};
+export async function compareMatch(file,blob){
+  const input=await decodeTrack(file),output=await decodeTrack(blob);
+  return {blob,input,output,before:measureLUFS(input).integratedLUFS,after:measureLUFS(output).integratedLUFS,
+    peak:await measureTruePeakDb(output),sections:[]};
 }
-

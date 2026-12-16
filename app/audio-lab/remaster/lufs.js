@@ -9,8 +9,8 @@
 const K_WEIGHTING_COEFFS = {
   48000: {
     highShelf: {
-      b: [1.53512485958697, -2.69169618940638, 1.19839281085285],
-      a: [1, -1.69065929318241, 0.73248077421585]
+      b: [1.530841230050347, -2.650979995154729, 1.169079079921587],
+      a: [1, -1.663655113256020, 0.712595428073225]
     },
     highPass: {
       b: [1.0, -2.0, 1.0],
@@ -19,8 +19,8 @@ const K_WEIGHTING_COEFFS = {
   },
   44100: {
     highShelf: {
-      b: [1.53512485958697, -2.69169618940638, 1.19839281085285],
-      a: [1, -1.69065929318241, 0.73248077421585]
+      b: [1.530841230050347, -2.650979995154729, 1.169079079921587],
+      a: [1, -1.663655113256020, 0.712595428073225]
     },
     highPass: {
       b: [1.0, -2.0, 1.0],
@@ -82,7 +82,7 @@ function meanSquare(samples) {
  * @param {AudioBuffer} audioBuffer - The audio buffer to analyze
  * @returns {Object} - { integratedLUFS, truePeak, truePeakDB, shortTermMax }
  */
-export function measureLUFS(audioBuffer) {
+export function measureLUFS(audioBuffer, includeDetails = false) {
   const sampleRate = audioBuffer.sampleRate;
   const numChannels = audioBuffer.numberOfChannels;
   const length = audioBuffer.length;
@@ -106,7 +106,7 @@ export function measureLUFS(audioBuffer) {
 
     for (let ch = 0; ch < numChannels; ch++) {
       const channelData = kWeightedChannels[ch];
-      const block = channelData.slice(start, start + blockSize);
+      const block = channelData.subarray(start, start + blockSize);
       // Channel weighting (1.0 for L/R, 1.41 for surround - we assume stereo)
       const weight = 1.0;
       sumSquare += weight * meanSquare(block);
@@ -133,13 +133,13 @@ export function measureLUFS(audioBuffer) {
   }
 
   // Calculate average of blocks above absolute threshold
-  const avgAbsolute = blocksAboveAbsolute.reduce((a, b) => a + b, 0) / blocksAboveAbsolute.length;
+  const avgAbsolute = 10 * Math.log10(blocksAboveAbsolute.reduce((sum, l) => sum + 10 ** (l/10), 0) / blocksAboveAbsolute.length);
 
   // Relative threshold: -10 LU below average
   const relativeThreshold = avgAbsolute - 10;
 
   // Final gated measurement
-  const gatedBlocks = blockLoudness.filter(l => l > relativeThreshold);
+  const gatedBlocks = blocksAboveAbsolute.filter(l => l > relativeThreshold);
 
   let integratedLUFS = -Infinity;
   if (gatedBlocks.length > 0) {
@@ -150,6 +150,7 @@ export function measureLUFS(audioBuffer) {
     integratedLUFS = -0.691 + 10 * Math.log10(linearAvg);
   }
 
+  if (!includeDetails) return { integratedLUFS };
   // Calculate true peak (sample peak)
   let truePeak = 0;
   for (let ch = 0; ch < numChannels; ch++) {
@@ -172,7 +173,7 @@ export function measureLUFS(audioBuffer) {
 
     for (let ch = 0; ch < numChannels; ch++) {
       const channelData = kWeightedChannels[ch];
-      const block = channelData.slice(start, start + shortTermBlockSize);
+      const block = channelData.subarray(start, start + shortTermBlockSize);
       sumSquare += meanSquare(block);
     }
 
