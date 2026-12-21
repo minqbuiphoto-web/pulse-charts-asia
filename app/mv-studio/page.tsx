@@ -443,17 +443,71 @@ function refineWhisperTimes(whisperTimes:number[],vocalTimes:number[],duration:n
 
 */
 async function renderMotionClip(imageUrl:string,motion:Motion,atmosphere:Exclude<Atmosphere,"auto">,seed:number,seconds:number,vertical=false,plan?:PaintingMotion,staticOnly=false){
- if(!("MediaRecorder"in window))throw new Error("trình duyệt chưa hỗ trợ dựng WebM");
+ if(typeof VideoEncoder==="undefined"&&!("MediaRecorder"in window))throw new Error("trình duyệt chưa hỗ trợ dựng WebM");
  const image=new Image();image.src=imageUrl;await image.decode();
  const width=vertical?720:1280,height=vertical?1280:720,canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
  const context=canvas.getContext("2d");if(!context)throw new Error("không mở được bộ dựng hình");
- const stream=canvas.captureStream(30),mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/webm",recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5_000_000}),chunks:Blob[]=[];
- const result=new Promise<Blob>((resolve,reject)=>{recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data)};recorder.onerror=()=>reject(new Error("bộ dựng video bị gián đoạn"));recorder.onstop=()=>{stream.getTracks().forEach(track=>track.stop());resolve(new Blob(chunks,{type:mime}))}});
  const cover=(scale:number,offsetX:number,offsetY:number)=>{const base=Math.max(width/image.naturalWidth,height/image.naturalHeight)*scale,drawWidth=image.naturalWidth*base,drawHeight=image.naturalHeight*base;context.drawImage(image,(width-drawWidth)/2+offsetX,(height-drawHeight)/2+offsetY,drawWidth,drawHeight)};
  cover(plan||staticOnly?1:1.04,0,0);
  const paint=plan?preparePainting(context,plan):null;
- const started=performance.now();recorder.start(250);
- const frame=(now:number)=>{const progress=Math.min(1,(now-started)/(seconds*1000)),phase=progress*Math.PI*2;if(paint){if(atmosphere!=="none")cover(1,0,0);paint(progress);drawMotionAtmosphere(context,width,height,atmosphere,progress,seed)}else if(staticOnly){cover(1,0,0)}else{context.clearRect(0,0,width,height);context.save();context.filter="blur(24px) brightness(55%) saturate(82%)";cover(1.18,0,0);context.restore();context.save();cover(1.04,0,0);context.restore();drawCinematicLight(context,width,height,phase,seed,motion!=="still");drawMotionAtmosphere(context,width,height,atmosphere,progress,seed);const shade=context.createLinearGradient(0,0,0,height);shade.addColorStop(0,"rgba(4,5,12,.18)");shade.addColorStop(.62,"rgba(4,5,12,0)");shade.addColorStop(1,"rgba(4,5,12,.42)");context.fillStyle=shade;context.fillRect(0,0,width,height)}if(progress<1)requestAnimationFrame(frame);else recorder.stop()};requestAnimationFrame(frame);return result;
+ const shade=context.createLinearGradient(0,0,0,height);
+ shade.addColorStop(0,"rgba(4,5,12,.18)");
+ shade.addColorStop(.62,"rgba(4,5,12,0)");
+ shade.addColorStop(1,"rgba(4,5,12,.42)");
+ const draw=(progress:number)=>{
+  if(staticOnly){cover(1,0,0);return}
+  if(paint){
+   if(atmosphere!=="none")cover(1,0,0);
+   paint(progress);
+  }else{
+   cover(1.04,0,0);
+   drawCinematicLight(context,width,height,progress*Math.PI*2,seed,motion!=="still");
+  }
+  drawMotionAtmosphere(context,width,height,atmosphere,progress,seed);
+  if(!paint){
+   context.fillStyle=shade;
+   context.fillRect(0,0,width,height);
+  }
+ };
+ // Encode a complete first frame and use frame positions independent of wall-clock stalls.
+ const fps=30,frames=Math.max(1,Math.round(seconds*fps));
+ if(typeof VideoEncoder!=="undefined"){
+  const {CanvasSource,BufferTarget,Output,WebMOutputFormat,canEncodeVideo}=await import("mediabunny");
+  const bitrate=5_000_000;
+  const codec=await canEncodeVideo("vp9",{width,height,bitrate})?"vp9":"vp8";
+  if(await canEncodeVideo(codec,{width,height,bitrate})){
+   const target=new BufferTarget();
+   const output=new Output({format:new WebMOutputFormat(),target});
+   const source=new CanvasSource(canvas,{codec,bitrate});
+   output.addVideoTrack(source,{frameRate:fps});
+   await output.start();
+   try{
+    for(let i=0;i<frames;i++){
+     draw(i/frames);
+     await source.add(i/fps,1/fps);
+    }
+    await output.finalize();
+    if(!target.buffer?.byteLength)throw new Error("Clip trống");
+    return new Blob([target.buffer],{type:"video/webm"});
+   }catch(error){
+    if(output.state==="started")await output.cancel();
+    throw error;
+   }
+  }
+ }
+ draw(0);
+ const stream=canvas.captureStream(30),mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/webm",recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5_000_000}),chunks:Blob[]=[];
+ const result=new Promise<Blob>((resolve,reject)=>{recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data)};recorder.onerror=()=>reject(new Error("bộ dựng video bị gián đoạn"));recorder.onstop=()=>{stream.getTracks().forEach(track=>track.stop());resolve(new Blob(chunks,{type:mime}))}});
+ const started=performance.now();
+ recorder.start(250);
+ const frame=(now:number)=>{
+  const progress=Math.max(0,(now-started)/(seconds*1000));
+  if(progress>=1){recorder.stop();return}
+  draw(progress);
+  requestAnimationFrame(frame);
+ };
+ requestAnimationFrame(frame);
+ return result;
 }
 
 function drawCinematicLight(context:CanvasRenderingContext2D,width:number,height:number,phase:number,seed:number,enabled:boolean){
@@ -466,11 +520,11 @@ function drawMotionAtmosphere(context:CanvasRenderingContext2D,width:number,heig
  if(effect==="petals"){context.save();for(let index=0;index<26;index++){const cycles=1+index%3,x=(index*83+seed*29+Math.sin(progress*Math.PI*2+index)*55+width)%width,y=(index*137+progress*(height+120)*cycles)%(height+120)-60;context.fillStyle=`rgba(255,${175+index%50},${205+index%35},${.35+(index%5)*.09})`;context.beginPath();context.ellipse(x,y,7+(index%3),3+(index%2),progress*Math.PI*6+index,0,Math.PI*2);context.fill()}context.restore()}
  if(effect==="leaves"){context.save();for(let index=0;index<24;index++){const cycles=1+index%3,x=(index*91+seed*37+Math.sin(progress*Math.PI*2+index)*70+width)%width,y=(index*119+progress*(height+140)*cycles)%(height+140)-70;context.fillStyle=index%3===0?"rgba(214,151,54,.72)":index%3===1?"rgba(142,92,42,.7)":"rgba(112,143,63,.65)";context.beginPath();context.ellipse(x,y,10+(index%4),4+(index%3),progress*Math.PI*8+index,0,Math.PI*2);context.fill()}context.restore()}
  if(effect==="birds"){context.save();context.strokeStyle="rgba(24,27,35,.72)";context.lineWidth=3;context.lineCap="round";for(let index=0;index<7;index++){const x=((progress+index/7)%1)*(width+220)-110,y=height*(.16+(index%4)*.09)+Math.sin(progress*Math.PI*2+index)*16,wing=8+5*Math.sin(progress*Math.PI*10+index);context.beginPath();context.moveTo(x-20,y);context.quadraticCurveTo(x-10,y-wing,x,y);context.quadraticCurveTo(x+10,y-wing,x+20,y);context.stroke()}context.restore()}
- if(effect==="fireflies"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<30;index++){const phase=progress*Math.PI*2,indexPhase=index*1.73+seed,x=(index*137+seed*31)%width+Math.sin(phase+indexPhase)*18,y=(index*79+seed*47)%height+Math.cos(phase*1.5+indexPhase)*12,alpha=.12+.72*Math.pow(Math.max(0,Math.sin(phase*(1+index%3)+indexPhase)),2),glow=context.createRadialGradient(x,y,0,x,y,10);glow.addColorStop(0,`rgba(255,244,142,${alpha})`);glow.addColorStop(1,"rgba(255,214,80,0)");context.fillStyle=glow;context.fillRect(x-10,y-10,20,20)}context.restore()}
+ if(effect==="fireflies"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<30;index++){const phase=progress*Math.PI*2,indexPhase=index*1.73+seed,x=(index*137+seed*31)%width+Math.sin(phase+indexPhase)*18,y=(index*79+seed*47)%height+Math.cos(phase*2+indexPhase)*12,alpha=.12+.72*Math.pow(Math.max(0,Math.sin(phase*(1+index%3)+indexPhase)),2),glow=context.createRadialGradient(x,y,0,x,y,10);glow.addColorStop(0,`rgba(255,244,142,${alpha})`);glow.addColorStop(1,"rgba(255,214,80,0)");context.fillStyle=glow;context.fillRect(x-10,y-10,20,20)}context.restore()}
  if(effect==="snow"){context.save();for(let index=0;index<48;index++){const speed=1+(index%2),x=(index*89+seed*31+Math.sin(progress*Math.PI*2+index)*22+width)%width,y=(index*67+progress*(height+80)*speed)%(height+80)-40,radius=1.5+(index%4)*.8;context.fillStyle=`rgba(245,250,255,${.32+(index%5)*.11})`;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill()}context.restore()}
- if(effect==="bokeh"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<20;index++){const phase=progress*Math.PI*2+index*1.7,x=(index*173+seed*43)%width+Math.sin(phase)*18,y=(index*97+seed*29)%height+Math.cos(phase*.7)*13,radius=14+(index%6)*7,alpha=.035+.09*Math.pow(Math.max(0,Math.sin(phase)),2),glow=context.createRadialGradient(x,y,0,x,y,radius);glow.addColorStop(0,index%2?`rgba(255,190,225,${alpha*1.8})`:`rgba(174,205,255,${alpha*1.8})`);glow.addColorStop(1,"rgba(120,130,255,0)");context.fillStyle=glow;context.fillRect(x-radius,y-radius,radius*2,radius*2)}for(let index=0;index<18;index++){const phase=progress*Math.PI*2+index*.71,x=(index*139+seed*61)%width,y=height*(.62+(index%7)*.052),length=20+(index%6)*18,alpha=.025+.08*Math.pow(Math.max(0,Math.sin(phase)),2);context.strokeStyle=index%2?`rgba(255,205,232,${alpha})`:`rgba(172,216,255,${alpha})`;context.lineWidth=1+(index%3)*.55;context.beginPath();context.moveTo(x-length/2,y);context.quadraticCurveTo(x,y+Math.sin(phase)*3,x+length/2,y);context.stroke()}context.restore()}
+ if(effect==="bokeh"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<20;index++){const phase=progress*Math.PI*2+index*1.7,x=(index*173+seed*43)%width+Math.sin(phase)*18,y=(index*97+seed*29)%height+Math.cos(phase)*13,radius=14+(index%6)*7,alpha=.035+.09*Math.pow(Math.max(0,Math.sin(phase)),2),glow=context.createRadialGradient(x,y,0,x,y,radius);glow.addColorStop(0,index%2?`rgba(255,190,225,${alpha*1.8})`:`rgba(174,205,255,${alpha*1.8})`);glow.addColorStop(1,"rgba(120,130,255,0)");context.fillStyle=glow;context.fillRect(x-radius,y-radius,radius*2,radius*2)}for(let index=0;index<18;index++){const phase=progress*Math.PI*2+index*.71,x=(index*139+seed*61)%width,y=height*(.62+(index%7)*.052),length=20+(index%6)*18,alpha=.025+.08*Math.pow(Math.max(0,Math.sin(phase)),2);context.strokeStyle=index%2?`rgba(255,205,232,${alpha})`:`rgba(172,216,255,${alpha})`;context.lineWidth=1+(index%3)*.55;context.beginPath();context.moveTo(x-length/2,y);context.quadraticCurveTo(x,y+Math.sin(phase)*3,x+length/2,y);context.stroke()}context.restore()}
  if(effect==="rays"){context.save();context.globalCompositeOperation="screen";const sweep=Math.sin(progress*Math.PI*2)*width*.07,moonX=width*(.72+Math.sin(progress*Math.PI*2)*.015),moonY=height*.16,moon=context.createRadialGradient(moonX,moonY,0,moonX,moonY,width*.18);moon.addColorStop(0,"rgba(228,239,255,.24)");moon.addColorStop(.28,"rgba(190,216,255,.11)");moon.addColorStop(1,"rgba(160,198,255,0)");context.fillStyle=moon;context.fillRect(0,0,width,height);for(let index=0;index<5;index++){const x=width*(-.1+index*.22)+sweep,gradient=context.createLinearGradient(x,0,x+width*.28,height);gradient.addColorStop(0,"rgba(226,238,255,.18)");gradient.addColorStop(.55,"rgba(183,211,255,.06)");gradient.addColorStop(1,"rgba(160,195,255,0)");context.fillStyle=gradient;context.beginPath();context.moveTo(x,0);context.lineTo(x+width*.13,0);context.lineTo(x+width*.43,height);context.lineTo(x+width*.21,height);context.closePath();context.fill()}const haze=context.createLinearGradient(0,height*.42,0,height);haze.addColorStop(0,"rgba(205,224,245,0)");haze.addColorStop(.7,"rgba(205,224,245,.045)");haze.addColorStop(1,"rgba(205,224,245,.1)");context.fillStyle=haze;context.fillRect(0,height*.42,width,height*.58);context.restore()}
- if(effect==="embers"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<38;index++){const speed=.55+(index%5)*.14,x=(index*109+seed*53+Math.sin(progress*Math.PI*4+index)*24)%width,y=height+30-((index*73+progress*(height+100)*speed)%(height+100)),radius=1+(index%4)*.7,alpha=.25+.65*Math.pow(Math.max(0,Math.sin(progress*Math.PI*6+index)),2);context.fillStyle=`rgba(255,${105+index%90},35,${alpha})`;context.shadowColor="#ff7b28";context.shadowBlur=7;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill()}context.restore()}
+ if(effect==="embers"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<38;index++){const speed=1+(index%2),x=(index*109+seed*53+Math.sin(progress*Math.PI*4+index)*24)%width,y=height+30-((index*73+progress*(height+100)*speed)%(height+100)),radius=1+(index%4)*.7,alpha=.25+.65*Math.pow(Math.max(0,Math.sin(progress*Math.PI*6+index)),2);context.fillStyle=`rgba(255,${105+index%90},35,${alpha})`;context.shadowColor="#ff7b28";context.shadowBlur=7;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill()}context.restore()}
  if(effect==="stars"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<52;index++){const x=(index*181+seed*37)%width,y=(index*107+seed*61)%(height*.78),pulse=Math.pow(Math.max(0,Math.sin(progress*Math.PI*2*(1+index%3)+index)),5),radius=.7+(index%4)*.45+pulse*1.8;context.fillStyle=`rgba(225,236,255,${.18+pulse*.8})`;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill();if(pulse>.72){context.strokeStyle=`rgba(220,235,255,${pulse*.55})`;context.lineWidth=.8;context.beginPath();context.moveTo(x-6,y);context.lineTo(x+6,y);context.moveTo(x,y-6);context.lineTo(x,y+6);context.stroke()}}context.restore()}
- if(effect==="dust"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<42;index++){const phase=progress*Math.PI*2,indexPhase=index*1.31+seed,x=(index*149+seed*23)%width+Math.sin(phase*.55+indexPhase)*32,y=(index*83+seed*47)%height+Math.cos(phase*.7+indexPhase)*21,radius=1+(index%4)*.6,alpha=.08+.32*Math.pow(Math.max(0,Math.sin(phase+indexPhase)),2);context.fillStyle=`rgba(255,231,183,${alpha})`;context.shadowColor="#ffd99a";context.shadowBlur=5;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill()}context.restore()}
+ if(effect==="dust"){context.save();context.globalCompositeOperation="screen";for(let index=0;index<42;index++){const phase=progress*Math.PI*2,indexPhase=index*1.31+seed,x=(index*149+seed*23)%width+Math.sin(phase+indexPhase)*32,y=(index*83+seed*47)%height+Math.cos(phase+indexPhase)*21,radius=1+(index%4)*.6,alpha=.08+.32*Math.pow(Math.max(0,Math.sin(phase+indexPhase)),2);context.fillStyle=`rgba(255,231,183,${alpha})`;context.shadowColor="#ffd99a";context.shadowBlur=5;context.beginPath();context.arc(x,y,radius,0,Math.PI*2);context.fill()}context.restore()}
 }
