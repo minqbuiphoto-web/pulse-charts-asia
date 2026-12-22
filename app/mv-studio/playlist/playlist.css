@@ -16,9 +16,9 @@
 .pl-studio .pl-seasons{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
 .pl-seasons legend,.pl-studio h2{font-weight:bold;font-size:18px;margin:0 0 14px}
 .pl-seasons button{position:relative;padding:0 0 8px;overflow:hidden;border:1px solid #ffffff25;border-radius:12px;background:#1b181f}
-.pl-seasons span{display:block;margin-bottom:8px;aspect-ratio:2.6;background:url('/playlist/seasons.png');background-size:200% 200%}
+.pl-seasons span{display:block;margin-bottom:8px;aspect-ratio:2.6;background-position:center;background-size:cover}
 .pl-seasons button[aria-pressed=true]{border-color:#d6ff4b;background:#26291e;color:#d6ff4b}
-.pl-view canvas{width:100%;display:block;aspect-ratio:16/9;border-radius:14px;background:#19151a}
+.pl-view canvas{width:100%;display:block;aspect-ratio:1337/752;border-radius:14px;background:#19151a}
 .pl-studio audio{width:100%;height:40px;color-scheme:dark}
 .pl-now{padding:16px 2px}.pl-now b{overflow-wrap:anywhere}
 .pl-now span,.pl-studio header span,.pl-files p,.pl-song small{font-size:12px;color:#b5afbe;line-height:1.55}
@@ -64,4 +64,4 @@
 .pl-mode button{border-radius:8px;font-weight:600;padding:9px 20px;background:#ffffff0c;color:#ccc}
 .pl-mode button[aria-pressed=true]{background:#dbff67;color:#171620}
 .pl-studio .pl-cities{grid-template-columns:repeat(3,minmax(0,1fr))}
-.pl-cities span{background-image:url('/playlist/cities.png');background-size:100% 300%;aspect-ratio:3.5}
+.pl-cities span{aspect-ratio:3.5}

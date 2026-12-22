@@ -3,8 +3,9 @@ export type Track = { title: string; audio?: File; cover?: File };
 export type Draft = { hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 export const seasons = ["Xuân", "Hạ", "Thu", "Đông", "China", "Korea", "Japan"];
 export const rotation = 6;
-export const width = 1920;
-export const height = 1080;
+export const width = 1337;
+export const height = 752;
+export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -23,12 +24,12 @@ async function loadImage(source: string | Blob) {
 }
 
 export async function loadArtwork(tracks: Track[]) {
-  const [room, deck, logo, cities, ...covers] = await Promise.all([
-    loadImage("/playlist/seasons.png"), loadImage("/playlist/deck.png"), loadImage("/playlist/minqca.png"),
-    loadImage("/playlist/cities.png"),
-    ...tracks.map(t => t.cover ? loadImage(t.cover) : null)
+  const [scenes,deck,logo,covers] = await Promise.all([
+    Promise.all(backgrounds.map(loadImage)),
+    loadImage("/playlist/deck.png"), loadImage("/playlist/minqca.png"),
+    Promise.all(tracks.map(t => t.cover ? loadImage(t.cover) : null))
   ]);
-  return {room: room!, deck: deck!, logo: logo!, cities: cities!, covers};
+  return {scenes,deck,logo,covers};
 }
 
 function square(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, side: number) {
@@ -42,21 +43,13 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   base.width = width;
   base.height = height;
   const ctx = base.getContext("2d")!;
-  const {room,deck,logo,cities,covers} = art;
+  const {scenes,deck,logo,covers} = art;
   const modern=draft.season>=4;
   ctx.imageSmoothingQuality="high";
-  // Mirror only the painting, putting the skyline and peaks behind the track list.
-  ctx.save();
-  ctx.translate(width,0);
-  ctx.scale(-1,1);
-  if(modern){
-    const h=cities.height/3;
-    ctx.drawImage(cities,0,(draft.season-4)*h+2,cities.width,h-4,0,0,width,height);
-  }else{
-    const w=room.width/2,h=room.height/2;
-    ctx.drawImage(room,(draft.season%2)*w+3,Math.floor(draft.season/2)*h+3,w-6,h-6,0,0,width,height);
-  }
-  ctx.restore();
+  ctx.drawImage(scenes[draft.season],0,0);
+  // Map the original layout units to the exact output raster.
+  const scaleX=width/1920,scaleY=height/1080;
+  ctx.scale(scaleX,scaleY);
   const accent="#f6d49b";
   const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][draft.season];
   const cx=968,cy=538,r=316;
@@ -81,16 +74,16 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   }
   // A diagonal division continues behind the platter.
   const leftPanel=new Path2D();
-  leftPanel.moveTo(0,0);leftPanel.lineTo(1100,0);leftPanel.lineTo(836,height);leftPanel.lineTo(0,height);leftPanel.closePath();
+  leftPanel.moveTo(0,0);leftPanel.lineTo(1100,0);leftPanel.lineTo(836,1080);leftPanel.lineTo(0,1080);leftPanel.closePath();
   // Keep the right half luminous, with extra contrast beneath the song title.
   ctx.save();
   const rightPanel=new Path2D(leftPanel);
-  rightPanel.rect(0,0,width,height);
+  rightPanel.rect(0,0,1920,1080);
   ctx.clip(rightPanel,"evenodd");
-  const wash=ctx.createLinearGradient(0,0,0,height);
-  wash.addColorStop(0,"#fffaf526");wash.addColorStop(.56,"#fffaf549");
+  const wash=ctx.createLinearGradient(0,0,0,1080);
+  wash.addColorStop(0,"#fffaf507");wash.addColorStop(.56,"#fffaf522");
   wash.addColorStop(.80,"#fffaf5ea");wash.addColorStop(1,"#fffaf5fa");
-  ctx.fillStyle=wash;ctx.fillRect(0,0,width,height);
+  ctx.fillStyle=wash;ctx.fillRect(0,0,1920,1080);
   ctx.restore();
 
   const panel=ctx.createLinearGradient(0,0,940,1050);
@@ -139,10 +132,10 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   // Single full-size sleeve follows the playing track.
   ctx.save();
   ctx.shadowColor="#2b1b1655";ctx.shadowBlur=34;ctx.shadowOffsetY=17;
-  ctx.fillStyle="#fffdf6";const coverSize=modern?400:486;
-  ctx.fillRect(1596-coverSize/2,776-coverSize,coverSize,coverSize);
+  ctx.fillStyle="#fffdf6";const coverSize=modern?390:460;
+  ctx.fillRect((modern?1620:1596)-coverSize/2,776-coverSize,coverSize,coverSize);
   ctx.restore();
-  sleeve(active,1605-coverSize/2,785-coverSize,coverSize-18);
+  sleeve(active,(modern?1629:1605)-coverSize/2,785-coverSize,coverSize-18);
   ctx.textAlign="center";ctx.fillStyle=ink;
   ctx.font="bold 24px Arial";
   ctx.fillText("ĐANG PHÁT    /    "+pad(active+1)+"  ·  "+pad(covers.length),1596,847);
@@ -193,7 +186,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
 
   return (target:CanvasRenderingContext2D,seconds:number)=>{
     target.drawImage(base,0,0);
-    target.save();target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
+    target.save();target.scale(scaleX,scaleY);target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
     // Two gilded arcs on the rotating outer label keep motion legible at small sizes.
     target.strokeStyle="#ebc689";target.lineWidth=3;
     for(const angle of [0,Math.PI]){

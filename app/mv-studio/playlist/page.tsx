@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {clock,createScene,height,loadArtwork,seasons,width,type Draft,type Track} from "./scene";
+import {backgrounds,clock,createScene,height,loadArtwork,seasons,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
 import "./playlist.css";
 
@@ -178,10 +178,10 @@ export default function Playlist(){
         </fieldset>
         <fieldset disabled={busy||!ready} className={"pl-seasons"+(modern?" pl-cities":"")}>
           {seasons.map((name,i)=>(i>=4)===modern&&<button key={name} aria-pressed={season===i} onClick={()=>chooseScene(i)}>
-            <span style={{backgroundPosition:modern?"center "+(i-4)*50+"%":(i%2)*100+"% "+Math.floor(i/2)*100+"%"}}/>{name}</button>)}
+            <span style={{backgroundImage:"url("+backgrounds[i]+")"}}/>{name}</button>)}
         </fieldset>
         <canvas ref={preview} width={width} height={height} aria-label="Xem trước playlist"/>
-        <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>16:9 · Full HD</span></div>
+        <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>{width} × {height} px</span></div>
         <audio ref={player} controls src={urls[active]||undefined} onEnded={()=>{
           if(active+1<tracks.length&&urls[active+1]){autoPlay.current=true;setActive(active+1)}
         }}/>

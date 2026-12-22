@@ -1,6 +1,8 @@
 import {AudioBufferSource, BufferTarget, StreamTarget, canEncodeAudio, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output} from "mediabunny";
 import {createScene, height, loadArtwork, rotation, width, type Draft} from "./scene";
 
+// VP9 keeps the odd 1337-pixel width without a padded column.
+const codec="vp09.00.40.08";
 const fps=30;
 const sampleRate=48000;
 const framesPerTurn=rotation*fps;
@@ -20,8 +22,8 @@ async function encodeTurn(draw:ReturnType<typeof createScene>, start:number, cou
     error(error){failure=error}
   });
   try{
-    encoder.configure({codec:"avc1.640028",width,height,framerate:fps,bitrate:5_000_000,
-      latencyMode:"realtime",avc:{format:"avc"}});
+    encoder.configure({codec,width,height,framerate:fps,bitrate:5_000_000,
+      latencyMode:"quality"});
     for(let i=0;i<count;i++){
       signal.throwIfAborted();
       if(failure)throw failure;
@@ -52,7 +54,7 @@ async function stereo(file:File){
 }
 
 export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof loadArtwork>>,signal:AbortSignal,progress:(message:string)=>void,file?:FileSystemWritableFileStream){
-  if(!window.VideoEncoder)throw new Error("Cần Chrome hoặc Edge có hỗ trợ mã hóa H.264.");
+  if(!window.VideoEncoder||!(await VideoEncoder.isConfigSupported({codec,width,height,framerate:fps,bitrate:5_000_000})).supported)throw new Error("Cần Chrome hoặc Edge hỗ trợ xuất VP9 ở 1337 × 752 px.");
   if(!await canEncodeAudio("aac",{sampleRate,numberOfChannels:2,bitrate:256000})){
     (await import("@mediabunny/aac-encoder")).registerAacEncoder();
   }
@@ -62,7 +64,7 @@ export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof l
   }),{chunked:true}):new BufferTarget();
   const output=new Output({target,format:new Mp4OutputFormat({fastStart:false})});
   const audio=new AudioBufferSource({codec:"aac",bitrate:256000});
-  const video=new EncodedVideoPacketSource("avc");
+  const video=new EncodedVideoPacketSource("vp9");
   output.addAudioTrack(audio);
   output.addVideoTrack(video,{frameRate:fps});
   await output.start();
