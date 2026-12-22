@@ -58,3 +58,10 @@
 .pl-count strong{grid-column:1/-1;font-size:13px}
 .pl-count button{padding:10px 0;border:1px solid #ffffff28;border-radius:9px;background:#0b0d13;color:#d6d4dc;font:600 13px Arial}
 .pl-count button[aria-pressed=true]{color:#d9ff64;background:#caff5210;border-color:#caff52}
+
+.pl-studio .pl-mode{display:flex;gap:6px;margin-bottom:12px}
+.pl-mode legend{font-size:18px;font-weight:bold;margin-bottom:10px}
+.pl-mode button{border-radius:8px;font-weight:600;padding:9px 20px;background:#ffffff0c;color:#ccc}
+.pl-mode button[aria-pressed=true]{background:#dbff67;color:#171620}
+.pl-studio .pl-cities{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pl-cities span{background-image:url('/playlist/cities.png');background-size:100% 300%;aspect-ratio:3.5}

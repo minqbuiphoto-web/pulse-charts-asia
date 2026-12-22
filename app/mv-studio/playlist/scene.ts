@@ -1,7 +1,7 @@
 import {typeface} from "./fonts";
 export type Track = { title: string; audio?: File; cover?: File };
 export type Draft = { hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
-export const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
+export const seasons = ["Xuân", "Hạ", "Thu", "Đông", "China", "Korea", "Japan"];
 export const rotation = 6;
 export const width = 1920;
 export const height = 1080;
@@ -23,12 +23,12 @@ async function loadImage(source: string | Blob) {
 }
 
 export async function loadArtwork(tracks: Track[]) {
-  const [room, deck, logo, refreshments, ...covers] = await Promise.all([
+  const [room, deck, logo, cities, ...covers] = await Promise.all([
     loadImage("/playlist/seasons.png"), loadImage("/playlist/deck.png"), loadImage("/playlist/minqca.png"),
-    loadImage("/playlist/refreshments.png"),
+    loadImage("/playlist/cities.png"),
     ...tracks.map(t => t.cover ? loadImage(t.cover) : null)
   ]);
-  return {room: room!, deck: deck!, logo: logo!, refreshments: refreshments!, covers};
+  return {room: room!, deck: deck!, logo: logo!, cities: cities!, covers};
 }
 
 function square(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, side: number) {
@@ -42,22 +42,21 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   base.width = width;
   base.height = height;
   const ctx = base.getContext("2d")!;
-  const {room,deck,logo,refreshments,covers} = art;
-  const w = room.width/2, h = room.height/2;
-  ctx.drawImage(room, (draft.season%2)*w+3, Math.floor(draft.season/2)*h+3, w-6,h-6,0,0,width,height);
+  const {room,deck,logo,cities,covers} = art;
+  const modern=draft.season>=4;
   ctx.imageSmoothingQuality="high";
-  // Each row of the transparent sheet holds two seasonal pairs. Keep cup handles intact.
-  const [top,left,divider,right]=[
-    [0,0,441,880], [0,883,1319,1774],
-    [445,0,440,870], [445,873,1329,1774]
-  ][draft.season];
-  ctx.save();
-  ctx.shadowColor="#271b1566";ctx.shadowBlur=17;ctx.shadowOffsetX=3;ctx.shadowOffsetY=10;
-  ctx.drawImage(refreshments,left,top,divider-left,442,1320,33,218,218);
-  ctx.drawImage(refreshments,divider,top,right-divider,442,1572,45,194,194);
-  ctx.restore();
+  if(modern){
+    const h=cities.height/3;
+    ctx.drawImage(cities,0,(draft.season-4)*h+2,cities.width,h-4,0,0,width,height);
+    const mist=ctx.createLinearGradient(0,670,0,height);
+    mist.addColorStop(0,"#ffffff00");mist.addColorStop(.42,"#fffaf5eb");mist.addColorStop(1,"#fffaf5fa");
+    ctx.fillStyle=mist;ctx.fillRect(0,670,width,height-670);
+  }else{
+    const w=room.width/2,h=room.height/2;
+    ctx.drawImage(room,(draft.season%2)*w+3,Math.floor(draft.season/2)*h+3,w-6,h-6,0,0,width,height);
+  }
   const accent="#f6d49b";
-  const ink=["#492537","#163c38","#492716","#1c324c"][draft.season];
+  const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][draft.season];
   const cx=968,cy=538,r=316;
   const circle=(x:number,y:number,radius:number)=>{
     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
@@ -81,11 +80,17 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   // A diagonal division continues behind the platter.
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(1100,0);ctx.lineTo(836,height);ctx.lineTo(0,height);ctx.closePath();
   const panel=ctx.createLinearGradient(0,0,940,1050);
-  panel.addColorStop(0,"#0f141afc");panel.addColorStop(1,ink+"ea");
+  panel.addColorStop(0,"#766c62");panel.addColorStop(.37,"#323440f7");panel.addColorStop(1,ink+"ef");
   ctx.fillStyle=panel;ctx.fill();
+  ctx.save();ctx.shadowColor="#140f08aa";ctx.shadowBlur=9;ctx.shadowOffsetY=2;
   ctx.drawImage(logo,72,32,270,270*logo.height/logo.width);
+  ctx.restore();
   ctx.fillStyle="#fff8e9";ctx.textBaseline="middle";
-  const heading=lines(draft.name?.trim().normalize("NFC")||"Playlist cà phê",draft.playlistFont??"Dancing Script",78,675,1);
+  ctx.font="italic 33px 'Times New Roman',serif";
+  ctx.fillText("Lời Việt sát nghĩa bởi Minq Bui",378,90,510);
+  const playlistName=draft.name?.trim().normalize("NFC")||"MinqCa Studio";
+  const headingFont=draft.playlistFont??"Dancing Script";
+  const heading=lines(playlistName,headingFont,78,675,1);
   ctx.fillText(heading[0],70,202,675);
   const title=(i:number)=>draft.tracks[i].title.trim().normalize("NFC")||"Bài hát "+pad(i+1);
   function sleeve(i:number,x:number,y:number,size:number){
@@ -120,9 +125,10 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   // Single full-size sleeve follows the playing track.
   ctx.save();
   ctx.shadowColor="#2b1b1655";ctx.shadowBlur=34;ctx.shadowOffsetY=17;
-  ctx.fillStyle="#fffdf6";ctx.fillRect(1353,290,486,486);
+  ctx.fillStyle="#fffdf6";const coverSize=modern?400:486;
+  ctx.fillRect(1596-coverSize/2,776-coverSize,coverSize,coverSize);
   ctx.restore();
-  sleeve(active,1362,299,468);
+  sleeve(active,1605-coverSize/2,785-coverSize,coverSize-18);
   ctx.textAlign="center";ctx.fillStyle=ink;
   ctx.font="bold 24px Arial";
   ctx.fillText("ĐANG PHÁT    /    "+pad(active+1)+"  ·  "+pad(covers.length),1596,847);
@@ -139,9 +145,23 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.lineWidth=2;ctx.strokeStyle="#ffffff3d";circle(cx,cy,r-4);ctx.stroke();
   circle(cx,cy,118);ctx.fillStyle="#151416";ctx.fill();ctx.strokeStyle="#bd985b";ctx.stroke();
   circle(cx,cy,109);ctx.lineWidth=1;ctx.stroke();
-  ctx.fillStyle=accent;ctx.font="bold 31px 'Times New Roman',serif";
-  ctx.fillText("PLAYLIST",cx,cy+2);
-  ctx.fillRect(cx-24,cy-32,48,1);ctx.fillRect(cx-24,cy+32,48,1);
+  // Fit the title within the circular label, independent of the spinning grooves.
+  ctx.fillStyle=accent;
+  let label=lines(playlistName,headingFont,45,174,4);
+  if(label.length===4)label=lines(playlistName,headingFont,28,174,4);
+  if(label.length===1&&ctx.measureText(label[0]).width>174){
+    // Even an unbroken title should not be compressed into a single narrow line.
+    const glyphs=Array.from(playlistName);
+    const length=Math.ceil(glyphs.length/4);
+    label=[];
+    for(let i=0;i<glyphs.length;i+=length)label.push(glyphs.slice(i,i+length).join(""));
+  }
+  const spacing=Math.min(44,133/label.length);
+  label.forEach((line,i)=>{
+    const y=(i-(label.length-1)/2)*spacing;
+    const maxWidth=2*Math.sqrt(100**2-(Math.abs(y)+spacing/2)**2);
+    ctx.fillText(line,cx,cy+y,Math.min(maxWidth,174));
+  });
 
   // A fixed metal pickup, with its tip on the outer grooves.
   ctx.save();

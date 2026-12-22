@@ -162,15 +162,22 @@ export default function Playlist(){
       setNote(job.signal.aborted||error instanceof DOMException&&error.name==="AbortError"?"Đã hủy xuất video.":error instanceof Error?error.message:"Chưa xuất được MP4.");
     }finally{setBusy(false)}
   }
+  const modern=season>=4;
+  function chooseScene(i:number){setResult("");setNote("");setDraft({...draft,season:i})}
   const complete=tracks.filter(t=>t.audio&&t.cover).length;
   return <main className="pl-studio">
     <header><Link href="/mv-studio/">← MV Studio</Link><span>{saved}</span></header>
-    <h1>Playlist <em>cà phê</em></h1>
+    <h1>Playlist <em>MinqCa</em></h1>
     <div className="pl-layout">
       <section className="pl-view">
-        <fieldset disabled={busy||!ready} className="pl-seasons"><legend>Chọn bối cảnh</legend>
-          {seasons.map((name,i)=><button key={name} aria-pressed={season===i} onClick={()=>{setResult("");setNote("");setDraft({...draft,season:i})}}>
-            <span style={{backgroundPosition:(i%2)*100+"% "+Math.floor(i/2)*100+"%"}}/>{name}</button>)}
+        <fieldset disabled={busy||!ready} className="pl-mode">
+          <legend>Chọn bối cảnh</legend>
+          <button aria-pressed={!modern} onClick={()=>modern&&chooseScene(0)}>Bốn mùa</button>
+          <button aria-pressed={modern} onClick={()=>!modern&&chooseScene(4)}>Hiện đại</button>
+        </fieldset>
+        <fieldset disabled={busy||!ready} className={"pl-seasons"+(modern?" pl-cities":"")}>
+          {seasons.map((name,i)=>(i>=4)===modern&&<button key={name} aria-pressed={season===i} onClick={()=>chooseScene(i)}>
+            <span style={{backgroundPosition:modern?"center "+(i-4)*50+"%":(i%2)*100+"% "+Math.floor(i/2)*100+"%"}}/>{name}</button>)}
         </fieldset>
         <canvas ref={preview} width={width} height={height} aria-label="Xem trước playlist"/>
         <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>16:9 · Full HD</span></div>
@@ -180,7 +187,7 @@ export default function Playlist(){
       </section>
       <section className="pl-files">
         <fieldset disabled={!ready||busy}>
-          <label className="pl-name">Tên playlist<input type="text" maxLength={60} value={draft.name??""} placeholder="Playlist cà phê" onChange={e=>{setResult("");setNote("");setDraft({...draft,name:e.target.value})}}/></label>
+          <label className="pl-name">Tên playlist<input type="text" maxLength={60} value={draft.name??""} placeholder="MinqCa Studio" onChange={e=>{setResult("");setNote("");setDraft({...draft,name:e.target.value})}}/></label>
           <div className="pl-fonts">
             {(["playlistFont","songFont"] as const).map(key=>
               <label key={key}>{key==="playlistFont"?"Font playlist":"Font bài hát"}
