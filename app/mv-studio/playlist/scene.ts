@@ -200,7 +200,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   for(const x of [-18,10]){circle(x,0,4);ctx.fill()}
   ctx.restore();
 
-  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array,trackTime=seconds)=>{
+  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array)=>{
     target.drawImage(base,0,0);
     target.save();target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
     // Two gilded arcs on the rotating outer label keep motion legible at small sizes.
@@ -216,6 +216,6 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
       target.beginPath();target.arc(0,0,126+i*2.34,a,a+.13+(i%5)*.11);target.stroke();
     }
     target.restore();
-    if(draft.waveform!==false)drawSpectrum(target,cx,levels,trackTime,draft.waveColors);
+    if(draft.waveform!==false)drawSpectrum(target,cx,levels,draft.waveColors);
   };
 }

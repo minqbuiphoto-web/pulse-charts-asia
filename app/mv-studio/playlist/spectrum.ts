@@ -43,67 +43,69 @@ export function spectrum(buffer:AudioBuffer){
   };
 }
 
-export const waveColors=["#643aff","#eb44ff","#ff692e"];
+export const waveColors=["#ec5311","#ffae26","#fff6ae"];
 
-// Each strand interpolates between the same three audio-driven curves.
-// Offset the phase across the strands so the bundle twists at zero crossings.
-export function drawSpectrum(ctx:CanvasRenderingContext2D,cx:number,levels:Float32Array|undefined,time:number,palette=waveColors){
-  const bands=[0,0,0,0,0,0];
-  if(levels){
-    for(let i=0;i<levels.length;i++){
-      const band=Math.floor(i/11);
-      bands[band]=Math.max(bands[band],levels[i]);
+// Cache a luminous vertical filament. Scale it with the measured energy of each bin.
+let cachedBeam:{key:string;image:HTMLCanvasElement}|undefined;
+function beam(palette:string[]){
+  const key=palette.join();
+  if(cachedBeam?.key===key)return cachedBeam.image;
+  const image=document.createElement("canvas");
+  image.width=40;image.height=240;
+  const c=image.getContext("2d")!;
+  c.translate(20,120);
+  for(const [radius,index,opacity] of [[20,0,.24],[9,1,.45],[3,1,.96],[1.35,2,.96]] as const){
+    const gradient=c.createLinearGradient(0,-120,0,120);
+    for(const direction of [-1,1]){
+      gradient.addColorStop(.5+direction*.5,palette[index]+"00");
+      gradient.addColorStop(.5+direction*.3,palette[index]+(index===2?"18":"87"));
+      gradient.addColorStop(.5+direction*.08,palette[index]+(index===2?"a6":"ff"));
     }
+    gradient.addColorStop(.5,palette[index]);
+    c.fillStyle=gradient;c.globalAlpha=opacity;
+    c.beginPath();c.moveTo(0,-120);
+    c.quadraticCurveTo(radius*.52,-25,radius,0);
+    c.quadraticCurveTo(radius*.52,25,0,120);
+    c.quadraticCurveTo(-radius*.52,25,-radius,0);
+    c.quadraticCurveTo(-radius*.52,-25,0,-120);
+    c.fill();
   }
-  const peak=Math.max(...bands);
-  const energy=(peak+bands.reduce((a,b)=>a+b,0)/6)*.5;
-  const spread=324;
+  cachedBeam={key,image};
+  return image;
+}
+
+export function drawSpectrum(ctx:CanvasRenderingContext2D,cx:number,levels:Float32Array|undefined,palette=waveColors){
+  const peak=levels?Math.max(...levels):0;
+  const spread=322;
   ctx.save();
-  ctx.translate(cx,955);
-  ctx.lineJoin="round";ctx.lineCap="round";
-  if(peak<.003){
-    // No artificial motion during a silent track or the inter-song gap.
-    const line=ctx.createLinearGradient(-spread,0,spread,0);
-    line.addColorStop(0,palette[0]+"00");line.addColorStop(.5,palette[1]);line.addColorStop(1,palette[2]+"00");
-    ctx.strokeStyle=line;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-spread,0);ctx.lineTo(spread,0);ctx.stroke();
-    ctx.restore();return;
-  }
-  const paths:Path2D[]=[];
-  const steps=160;
-  for(let j=0;j<13;j++){
-    const z=(j-6)/6;
-    const path=new Path2D();
-    for(let i=0;i<=steps;i++){
-      const u=i/steps, x=(u*2-1)*spread;
-      const bin=u*5,lo=Math.floor(bin);
-      const band=bands[lo]+(bands[Math.min(5,lo+1)]-bands[lo])*(bin-lo);
-      const envelope=Math.pow(Math.sin(Math.PI*u),.72)*(.43*peak+.32*band+.25*energy);
-      const phase=u*25-time*3.3;
-      const body=Math.sin(phase+z*1.8+1.1*Math.sin(u*8+time*1.4));
-      const detail=Math.sin(u*48+time*4.1+z*.65);
-      const sweep=Math.sin(u*13+time*2.1-z*1.7);
-      const y=envelope*(body*40+detail*(9+bands[4]*9)+sweep*(15+bands[1]*8));
-      if(!i)path.moveTo(x,y);else path.lineTo(x,y);
+  ctx.translate(cx,956);
+  const line=(color:string,thickness:number,opacity:number)=>{
+    const gradient=ctx.createLinearGradient(-spread,0,spread,0);
+    gradient.addColorStop(0,color+"00");gradient.addColorStop(.16,color);
+    gradient.addColorStop(.84,color);gradient.addColorStop(1,color+"00");
+    ctx.fillStyle=gradient;ctx.globalAlpha=opacity;ctx.fillRect(-spread,-thickness/2,spread*2,thickness);
+  };
+  if(levels&&peak>.003){
+    const ray=beam(palette);
+    const rays=(levels.length-1)*3;
+    for(let i=1;i<rays;i++){
+      const u=i/rays;
+      const bin=Math.floor(i/3),mix=(i%3)/3;
+      const power=levels[bin]*(1-mix)+levels[bin+1]*mix;
+      // Fixed fine side rays prevent random flicker between successive frames.
+      const main=i%3===0;
+      const detail=.5+.5*Math.sin(i*31.47+i*i*.137);
+      const edge=Math.min(1,Math.min(u,1-u)*8);
+      const intensity=power*.88+peak*.12;
+      const height=2+96*intensity*(main ? .66+.34*detail : .14+.5*detail);
+      const w=main?28:14;
+      ctx.globalAlpha=edge*Math.min(1,intensity*2)*(main?1:.6);
+      ctx.drawImage(ray,(2*u-1)*spread-w/2,-height,w,height*2);
     }
-    paths.push(path);
+    line(palette[0],18,.09*peak);
+    line(palette[1],7,.35*peak);
   }
-  // Soft coloured halos sit behind the fine filaments, with no opaque panel.
-  for(const halo of [true,false]){
-    paths.forEach((path,j)=>{
-      const z=j/12;
-      const edge=palette[j<6?0:2],middle=palette[1];
-      const gradient=ctx.createLinearGradient(-spread,0,spread,0);
-      gradient.addColorStop(0,edge+"00");gradient.addColorStop(.19,edge);
-      gradient.addColorStop(.35+.29*z,middle);
-      gradient.addColorStop(.81,palette[j<6?2:0]);gradient.addColorStop(1,palette[j<6?2:0]+"00");
-      ctx.strokeStyle=gradient;
-      ctx.globalAlpha=halo ? .085 : (j===6 ? .98 : .77);
-      ctx.lineWidth=halo?13:(j===6?2.8:1.75);
-      ctx.stroke(path);
-      if(!halo&&j===6){
-        ctx.strokeStyle="#ffffff";ctx.globalAlpha=.55*energy;ctx.lineWidth=1;ctx.stroke(path);
-      }
-    });
-  }
+  line(palette[1],3,.65);
+  line(palette[2],1.6,.55+.45*peak);
   ctx.restore();
 }
