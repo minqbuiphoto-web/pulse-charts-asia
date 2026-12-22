@@ -99,7 +99,8 @@ export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof l
         while(frame<end){
           signal.throwIfAborted();
           const seconds=frame/fps;
-          draw(ctx,seconds,measure(seconds-startSample/sampleRate));
+          const trackTime=seconds-startSample/sampleRate;
+          draw(ctx,seconds,measure(trackTime),trackTime);
           await video.add(seconds,1/fps,{keyFrame:frame===first});
           frame++;
           if(frame%fps===0)progress("Đang dựng bài "+(index+1)+"/"+draft.tracks.length+" · "+Math.floor(100*(frame-first)/(end-first))+"%");

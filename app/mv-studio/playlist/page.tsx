@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {backgrounds,clock,createScene,gapSeconds,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
-import {spectrum} from "./spectrum";
+import {spectrum,waveColors} from "./spectrum";
 import "./playlist.css";
 
 const blank=():Track=>({title:""});
@@ -116,7 +116,7 @@ export default function Playlist(){
     let id=0;
     function animate(now:number){
       const audio=player.current;
-      draw(ctx,now/1000,audio&&!audio.paused?meter.current?.(audio.currentTime):undefined);
+      draw(ctx,now/1000,audio&&!audio.paused?meter.current?.(audio.currentTime):undefined,audio?.currentTime??0);
       id=requestAnimationFrame(animate);
     }
     animate(performance.now());
@@ -236,6 +236,17 @@ export default function Playlist(){
           <label className="pl-wave"><input type="checkbox" checked={draft.waveform!==false} onChange={e=>{
             setResult("");setNote("");setDraft({...draft,waveform:e.target.checked});
           }}/> Sóng âm theo nhạc dưới đĩa than</label>
+          {draft.waveform!==false&&<div className="pl-colors">
+            {["Màu 1","Màu 2","Màu 3"].map((label,i)=><label key={i}>{label}
+              <input aria-label={"Sóng âm · "+label} type="color" value={(draft.waveColors??waveColors)[i]}
+                onChange={e=>{
+                  const colors=[...(draft.waveColors??waveColors)];
+                  colors[i]=e.target.value;
+                  setNote("");setResult("");setDraft({...draft,waveColors:colors});
+                }}/>
+            </label>)}
+            <button type="button" onClick={()=>{setResult("");setNote("");setDraft({...draft,waveColors:undefined})}}>Mặc định</button>
+          </div>}
           <div className="pl-count" role="group" aria-label="Số bài trong playlist">
             <strong>Số bài trong playlist</strong>
             {[5,6,7,8].map(n=><button type="button" key={n} aria-pressed={tracks.length===n} onClick={()=>layout(n)}>

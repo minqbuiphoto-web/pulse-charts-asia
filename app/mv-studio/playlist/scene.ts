@@ -1,7 +1,7 @@
 import {drawSpectrum} from "./spectrum";
 import {creditFont,typeface} from "./fonts";
 export type Track = { title: string; scene?:number; audio?: File; cover?: File };
-export type Draft = { waveform?:boolean; hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
+export type Draft = { waveform?:boolean; waveColors?:string[]; hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 // Keep 0–6 stable for drafts saved before time-of-day variants.
 export const groups=[
   {name:"Bốn mùa",ids:[0,1,2,3]},
@@ -200,7 +200,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   for(const x of [-18,10]){circle(x,0,4);ctx.fill()}
   ctx.restore();
 
-  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array)=>{
+  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array,trackTime=seconds)=>{
     target.drawImage(base,0,0);
     target.save();target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
     // Two gilded arcs on the rotating outer label keep motion legible at small sizes.
@@ -216,6 +216,6 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
       target.beginPath();target.arc(0,0,126+i*2.34,a,a+.13+(i%5)*.11);target.stroke();
     }
     target.restore();
-    if(draft.waveform!==false)drawSpectrum(target,cx,levels);
+    if(draft.waveform!==false)drawSpectrum(target,cx,levels,trackTime,draft.waveColors);
   };
 }

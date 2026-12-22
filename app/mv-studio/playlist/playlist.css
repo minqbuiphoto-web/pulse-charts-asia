@@ -73,3 +73,8 @@
 .pl-now span{text-align:right}
 
 .pl-files .pl-wave{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;margin:0 0 18px}.pl-wave input{width:17px;height:17px;accent-color:#d9ff64}
+
+.pl-colors{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end;margin:-4px 0 18px}
+.pl-colors label{font:12px Arial;color:#cac5ce}
+.pl-colors input[type=color]{display:block;width:100%;height:32px;margin-top:5px;padding:2px;border:1px solid #ffffff30;background:#15161b;border-radius:6px;cursor:pointer}
+.pl-colors button{font-size:12px;height:32px;padding:0 7px;border:1px solid #ffffff32;border-radius:6px;color:#ddd}

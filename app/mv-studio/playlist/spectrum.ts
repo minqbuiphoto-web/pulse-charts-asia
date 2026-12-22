@@ -43,32 +43,67 @@ export function spectrum(buffer:AudioBuffer){
   };
 }
 
-export function drawSpectrum(ctx:CanvasRenderingContext2D,cx:number,levels?:Float32Array){
-  ctx.save();
-  ctx.translate(cx,956);
-  const spread=304;
-  const glow=ctx.createRadialGradient(0,0,0,0,0,spread+62);
-  glow.addColorStop(0,"#371129bc");glow.addColorStop(.42,"#59233772");glow.addColorStop(.75,"#71342a20");glow.addColorStop(1,"#7b391200");
-  ctx.save();ctx.scale(1,.32);ctx.fillStyle=glow;ctx.fillRect(-370,-370,740,740);ctx.restore();
-  const color=ctx.createLinearGradient(-spread,0,spread,0);
-  for(const [at,hex] of [[0,"#c524ab00"],[.13,"#f041bf"],[.36,"#ff679b"],[.5,"#ffedac"],[.7,"#ff9432"],[.9,"#e47721"],[1,"#c8791000"]] as const)color.addColorStop(at,hex);
-  ctx.strokeStyle=color;ctx.lineCap="round";
-  ctx.beginPath();ctx.moveTo(-spread,0);ctx.lineTo(spread,0);ctx.lineWidth=1.6;ctx.stroke();
-  ctx.beginPath();
-  let peak=0;
-  for(let i=0;i<count;i++){
-    const a=levels?.[i]??0;
-    peak=Math.max(peak,a);
-    const x=(i/(count-1)*2-1)*spread;
-    const h=1+76*a*(.62+.38*Math.sin(Math.PI*i/(count-1)));
-    ctx.moveTo(x,-h);ctx.lineTo(x,h);
+export const waveColors=["#643aff","#eb44ff","#ff692e"];
+
+// Each strand interpolates between the same three audio-driven curves.
+// Offset the phase across the strands so the bundle twists at zero crossings.
+export function drawSpectrum(ctx:CanvasRenderingContext2D,cx:number,levels:Float32Array|undefined,time:number,palette=waveColors){
+  const bands=[0,0,0,0,0,0];
+  if(levels){
+    for(let i=0;i<levels.length;i++){
+      const band=Math.floor(i/11);
+      bands[band]=Math.max(bands[band],levels[i]);
+    }
   }
-  ctx.globalAlpha=.13;ctx.lineWidth=12;ctx.stroke();
-  ctx.globalAlpha=.25;ctx.lineWidth=7;ctx.stroke();
-  ctx.globalAlpha=1;ctx.lineWidth=3.5;ctx.stroke();
-  const light=ctx.createRadialGradient(0,0,0,0,0,62);
-  light.addColorStop(0,"#fffdeb");light.addColorStop(.14,"#ffdd76e6");
-  light.addColorStop(.5,"#ff961948");light.addColorStop(1,"#ff8c0000");
-  ctx.scale(1.2,.35+.4*peak);ctx.globalAlpha=.35+.65*peak;
-  ctx.fillStyle=light;ctx.fillRect(-64,-64,128,128);ctx.restore();
+  const peak=Math.max(...bands);
+  const energy=(peak+bands.reduce((a,b)=>a+b,0)/6)*.5;
+  const spread=324;
+  ctx.save();
+  ctx.translate(cx,955);
+  ctx.lineJoin="round";ctx.lineCap="round";
+  if(peak<.003){
+    // No artificial motion during a silent track or the inter-song gap.
+    const line=ctx.createLinearGradient(-spread,0,spread,0);
+    line.addColorStop(0,palette[0]+"00");line.addColorStop(.5,palette[1]);line.addColorStop(1,palette[2]+"00");
+    ctx.strokeStyle=line;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-spread,0);ctx.lineTo(spread,0);ctx.stroke();
+    ctx.restore();return;
+  }
+  const paths:Path2D[]=[];
+  const steps=160;
+  for(let j=0;j<13;j++){
+    const z=(j-6)/6;
+    const path=new Path2D();
+    for(let i=0;i<=steps;i++){
+      const u=i/steps, x=(u*2-1)*spread;
+      const bin=u*5,lo=Math.floor(bin);
+      const band=bands[lo]+(bands[Math.min(5,lo+1)]-bands[lo])*(bin-lo);
+      const envelope=Math.pow(Math.sin(Math.PI*u),.72)*(.43*peak+.32*band+.25*energy);
+      const phase=u*25-time*3.3;
+      const body=Math.sin(phase+z*1.8+1.1*Math.sin(u*8+time*1.4));
+      const detail=Math.sin(u*48+time*4.1+z*.65);
+      const sweep=Math.sin(u*13+time*2.1-z*1.7);
+      const y=envelope*(body*40+detail*(9+bands[4]*9)+sweep*(15+bands[1]*8));
+      if(!i)path.moveTo(x,y);else path.lineTo(x,y);
+    }
+    paths.push(path);
+  }
+  // Soft coloured halos sit behind the fine filaments, with no opaque panel.
+  for(const halo of [true,false]){
+    paths.forEach((path,j)=>{
+      const z=j/12;
+      const edge=palette[j<6?0:2],middle=palette[1];
+      const gradient=ctx.createLinearGradient(-spread,0,spread,0);
+      gradient.addColorStop(0,edge+"00");gradient.addColorStop(.19,edge);
+      gradient.addColorStop(.35+.29*z,middle);
+      gradient.addColorStop(.81,palette[j<6?2:0]);gradient.addColorStop(1,palette[j<6?2:0]+"00");
+      ctx.strokeStyle=gradient;
+      ctx.globalAlpha=halo ? .085 : (j===6 ? .98 : .77);
+      ctx.lineWidth=halo?13:(j===6?2.8:1.75);
+      ctx.stroke(path);
+      if(!halo&&j===6){
+        ctx.strokeStyle="#ffffff";ctx.globalAlpha=.55*energy;ctx.lineWidth=1;ctx.stroke(path);
+      }
+    });
+  }
+  ctx.restore();
 }
