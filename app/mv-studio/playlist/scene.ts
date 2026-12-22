@@ -35,7 +35,7 @@ function square(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: numbe
   ctx.drawImage(image, (image.naturalWidth-edge)/2, (image.naturalHeight-edge)/2, edge, edge, x, y, side, side);
 }
 
-// Keep the room, the sleeve rack and the tonearm static while the vinyl spins.
+// Keep the silk backdrop, the sleeves and the tonearm static while the vinyl spins.
 export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArtwork>>, active: number) {
   const base = document.createElement("canvas");
   base.width = width;
@@ -50,22 +50,18 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   shade.addColorStop(1,"#100805ce");
   ctx.fillStyle=shade;
   ctx.fillRect(0,0,width,height);
+  const fade=ctx.createRadialGradient(405,196,85,405,196,563);
+  fade.addColorStop(0,"#0d0912ac");fade.addColorStop(1,"#1e0b0600");
+  ctx.fillStyle=fade;ctx.fillRect(0,0,width,height);
   ctx.imageSmoothingQuality="high";
   const columns = Math.ceil(covers.length/2);
-  const side = columns===3 ? 244 : 191;
+  const side = columns===3 ? 232 : 182;
   const gap = 22;
-  const rackCenter=504;
+  const rackCenter=480;
   for(let row=0;row<2;row++){
     const total=Math.min(columns,covers.length-row*columns);
-    const y=862-(1-row)*(side+39)-side;
+    const y=590+(row-1)*side+(row===0?-13:13);
     const start=rackCenter-(total*(side+gap)-gap)/2;
-    ctx.save();
-    ctx.shadowColor="#170803dc";ctx.shadowBlur=22;ctx.shadowOffsetY=12;
-    ctx.fillStyle="#452215";
-    ctx.fillRect(start-25,y+side,total*(side+gap)-gap+50,19);
-    ctx.restore();
-    ctx.fillStyle="#c09060";
-    ctx.fillRect(start-25,y+side,total*(side+gap)-gap+50,4);
     for(let col=0;col<total;col++){
       const i=row*columns+col, x=start+col*(side+gap);
       ctx.save();
@@ -89,18 +85,15 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
       }
     }
   }
-  const dx=983,dy=403,scale=.49;
+  const dx=936,dy=282,scale=.645;
   ctx.save();
   ctx.shadowColor="#0c0504da";ctx.shadowOffsetY=23;ctx.shadowBlur=40;
   ctx.drawImage(deck,dx,dy,1448*scale,1086*scale);
   ctx.restore();
-  const fade=ctx.createRadialGradient(440,210,35,440,210,500);
-  fade.addColorStop(0,"#1e0b06b0");fade.addColorStop(1,"#1e0b0600");
-  ctx.fillStyle=fade;ctx.fillRect(0,0,950,320);
   ctx.textAlign="left";
   ctx.shadowColor="#130904";ctx.shadowOffsetY=4;ctx.shadowBlur=12;
   ctx.fillStyle="#ffdaa2";ctx.font="bold 25px Arial";
-  ctx.fillText("MINQCA STUDIO     /     PLAYLIST",138,145);
+  ctx.fillText("MINQCA STUDIO     /     PLAYLIST",100,145);
   const name=draft.name?.trim().normalize("NFC")||"Playlist cà phê";
   ctx.fillStyle="#fff5e4";
   let size=96;
@@ -111,25 +104,37 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.fillStyle="#fff5e4";
   const title=draft.tracks[active].title.trim().normalize("NFC") || "Tên bài hát";
   let fontSize=62;
-  do {ctx.font=typeface(draft.songFont??"Lora",fontSize);fontSize-=2} while(ctx.measureText(title).width>1720&&fontSize>28);
-  ctx.fillText(title,98,1028,1720);
+  do {ctx.font=typeface(draft.songFont??"Lora",fontSize);fontSize-=2} while(ctx.measureText(title).width>786&&fontSize>28);
+  ctx.fillText(title,98,1028,786);
   return (target:CanvasRenderingContext2D, seconds:number)=>{
     target.drawImage(base,0,0);
     target.save();
-    target.translate(dx+550*scale,dy+521*scale);
+    // The room reflections and stylus stay fixed as the label spins.
+    target.translate(dx+541*scale,dy+520*scale);
     target.scale(scale,scale);
     target.rotate(seconds*2*Math.PI/rotation);
-    // The center label and inner grooves rotate below the stationary pickup.
-    target.beginPath();target.arc(0,0,331,0,Math.PI*2);target.clip();
-    target.drawImage(deck,-550,-521,1448,1086);
+    // Fine rotating groove details stay inside the pickup's radius.
+    target.lineWidth=1.6;
+    for(let i=0;i<32;i++){
+      const a=i*2.4;
+      target.strokeStyle=i%2?"#ffedca20":"#00000036";
+      target.beginPath();
+      target.arc(0,0,210+i*6.5,a,a+.12+(i%5)*.08);
+      target.stroke();
+    }
     const label=covers[active];
-    target.beginPath();target.arc(0,0,158,0,Math.PI*2);target.clip();
-    if(label)square(target,label,-158,-158,316);
+    target.beginPath();target.arc(0,0,150,0,Math.PI*2);target.clip();
+    if(label)square(target,label,-150,-150,300);
     else {
-      target.textAlign="center";target.font="bold 36px Georgia";target.fillStyle="#43200e";
+      target.textAlign="center";target.font="bold 36px Georgia";target.fillStyle="#f4dbab";
       target.fillText("MinqCa",0,-56);
     }
-    target.fillStyle="#c9c0b5";target.beginPath();target.arc(0,0,14,0,Math.PI*2);target.fill();
+    target.restore();
+    target.save();
+    target.translate(dx+541*scale,dy+520*scale);
+    target.scale(scale,scale);
+    target.beginPath();target.arc(0,0,27,0,Math.PI*2);target.clip();
+    target.drawImage(deck,-541,-520,1448,1086);
     target.restore();
   };
 }
