@@ -1,4 +1,4 @@
-import {typeface} from "./fonts";
+import {creditFont,typeface} from "./fonts";
 export type Track = { title: string; audio?: File; cover?: File };
 export type Draft = { hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 export const seasons = ["Xuân", "Hạ", "Thu", "Đông", "China", "Korea", "Japan"];
@@ -100,8 +100,8 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.drawImage(logo,72,32,270,270*logo.height/logo.width);
   ctx.restore();
   ctx.fillStyle="#fff8e9";ctx.textBaseline="middle";
-  ctx.font="italic 33px 'Times New Roman',serif";
-  ctx.fillText("Lời Việt sát nghĩa bởi Minq Bui",378,90,510);
+  ctx.font=typeface(creditFont(draft.season),modern?30:40);
+  ctx.fillText("Lời Việt sát nghĩa bởi Minq Bui",374,90,590);
   const playlistName=draft.name?.trim().normalize("NFC")||"MinqCa Studio";
   const headingFont=draft.playlistFont??"Dancing Script";
   const heading=lines(playlistName,headingFont,78,675,1);

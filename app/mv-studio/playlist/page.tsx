@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {clock,createScene,height,loadArtwork,seasons,width,type Draft,type Track} from "./scene";
-import {fonts,typeface} from "./fonts";
+import {creditFont,fonts,typeface} from "./fonts";
 import "./playlist.css";
 
 const blank=():Track=>({title:""});
@@ -38,15 +38,16 @@ export default function Playlist(){
   const autoPlay=useRef(false);
   const {tracks,season,playlistFont="Dancing Script",songFont="Lora"}=draft;
   const [loaded,setLoaded]=useState("");
-  const fontKey=playlistFont+"/"+songFont;
+  const credit=creditFont(season);
+  const fontKey=playlistFont+"/"+songFont+"/"+credit;
   useEffect(()=>{
     let live=true;
     const sample="MinqCa Những ngày thu vàng Đắk Lắk Ớ Ề Ữ ộ ỵ ê à ă ư –";
-    Promise.all([playlistFont,songFont].map(font=>document.fonts.load(typeface(font,64),sample)))
+    Promise.all([playlistFont,songFont,credit].map(font=>document.fonts.load(typeface(font,64),sample)))
       .then(()=>{if(live)setLoaded(fontKey)})
       .catch(()=>{if(live)setNote("Không tải được phông chữ. Hãy chọn kiểu khác hoặc tải lại trang.")});
     return ()=>{live=false};
-  },[fontKey,playlistFont,songFont]);
+  },[fontKey,playlistFont,songFont,credit]);
 
   useEffect(()=>{
     let live=true;

@@ -23,3 +23,5 @@ export function typeface(name:string|undefined,size:number){
   const font=fonts.find(f=>f.name===name)??fonts[0];
   return font.weight+' '+size+'px "'+font.name+'", serif';
 }
+
+export const creditFont=(season:number)=>season<4?"Dancing Script":"Be Vietnam Pro";
