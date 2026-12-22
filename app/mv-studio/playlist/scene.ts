@@ -1,5 +1,6 @@
+import {typeface} from "./fonts";
 export type Track = { title: string; audio?: File; cover?: File };
-export type Draft = { name?:string; season: number; tracks: Track[] };
+export type Draft = { name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 export const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
 export const rotation = 6;
 export const width = 1920;
@@ -88,27 +89,30 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
       }
     }
   }
-  const dx=962,dy=330,scale=.55;
+  const dx=983,dy=403,scale=.49;
   ctx.save();
   ctx.shadowColor="#0c0504da";ctx.shadowOffsetY=23;ctx.shadowBlur=40;
   ctx.drawImage(deck,dx,dy,1448*scale,1086*scale);
   ctx.restore();
+  const fade=ctx.createRadialGradient(440,210,35,440,210,500);
+  fade.addColorStop(0,"#1e0b06b0");fade.addColorStop(1,"#1e0b0600");
+  ctx.fillStyle=fade;ctx.fillRect(0,0,950,320);
   ctx.textAlign="left";
   ctx.shadowColor="#130904";ctx.shadowOffsetY=4;ctx.shadowBlur=12;
   ctx.fillStyle="#ffdaa2";ctx.font="bold 25px Arial";
-  ctx.fillText("MINQCA STUDIO     /     PLAYLIST",100,101);
+  ctx.fillText("MINQCA STUDIO     /     PLAYLIST",138,145);
   const name=draft.name?.trim().normalize("NFC")||"Playlist cà phê";
   ctx.fillStyle="#fff5e4";
   let size=96;
-  do {ctx.font="bold italic "+size+"px 'Times New Roman', serif";size-=2} while(ctx.measureText(name).width>835&&size>42);
-  ctx.fillText(name,96,213,835);
+  do {ctx.font=typeface(draft.playlistFont,size);size-=2} while(ctx.measureText(name).width>800&&size>42);
+  ctx.fillText(name,96,251,800);
   ctx.fillStyle="#ffdaa2";ctx.font="bold 25px Arial";
-  ctx.fillText("ĐANG PHÁT     /     "+String(active+1).padStart(2,"0")+"   ·   "+String(covers.length).padStart(2,"0"),100,953);
+  ctx.fillText("ĐANG PHÁT     /     "+String(active+1).padStart(2,"0")+"   ·   "+String(covers.length).padStart(2,"0"),100,940);
   ctx.fillStyle="#fff5e4";
   const title=draft.tracks[active].title.trim().normalize("NFC") || "Tên bài hát";
   let fontSize=62;
-  do {ctx.font="bold "+fontSize+"px 'Times New Roman', serif";fontSize-=2} while(ctx.measureText(title).width>1720&&fontSize>28);
-  ctx.fillText(title,98,1021,1720);
+  do {ctx.font=typeface(draft.songFont??"Lora",fontSize);fontSize-=2} while(ctx.measureText(title).width>1720&&fontSize>28);
+  ctx.fillText(title,98,1028,1720);
   return (target:CanvasRenderingContext2D, seconds:number)=>{
     target.drawImage(base,0,0);
     target.save();

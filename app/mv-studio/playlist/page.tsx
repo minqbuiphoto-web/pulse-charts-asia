@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {clock,createScene,height,loadArtwork,seasons,width,type Draft,type Track} from "./scene";
+import {fonts,typeface} from "./fonts";
 import "./playlist.css";
 
 const blank=():Track=>({title:""});
@@ -35,7 +36,17 @@ export default function Playlist(){
   const player=useRef<HTMLAudioElement>(null);
   const preview=useRef<HTMLCanvasElement>(null);
   const autoPlay=useRef(false);
-  const {tracks,season}=draft;
+  const {tracks,season,playlistFont="Dancing Script",songFont="Lora"}=draft;
+  const [loaded,setLoaded]=useState("");
+  const fontKey=playlistFont+"/"+songFont;
+  useEffect(()=>{
+    let live=true;
+    const sample="MinqCa Những ngày thu vàng Đắk Lắk Ớ Ề Ữ ộ ỵ ê à ă ư –";
+    Promise.all([playlistFont,songFont].map(font=>document.fonts.load(typeface(font,64),sample)))
+      .then(()=>{if(live)setLoaded(fontKey)})
+      .catch(()=>{if(live)setNote("Không tải được phông chữ. Hãy chọn kiểu khác hoặc tải lại trang.")});
+    return ()=>{live=false};
+  },[fontKey,playlistFont,songFont]);
 
   useEffect(()=>{
     let live=true;
@@ -78,7 +89,7 @@ export default function Playlist(){
     return ()=>{live=false;files.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
   },[media]);
   useEffect(()=>{
-    if(!art||!preview.current||art.covers.length!==tracks.length)return;
+    if(loaded!==fontKey||!art||!preview.current||art.covers.length!==tracks.length)return;
     const draw=createScene(draft,art,active);
     const ctx=preview.current.getContext("2d")!;
     let id=0;
@@ -88,7 +99,7 @@ export default function Playlist(){
     }
     animate(performance.now());
     return ()=>cancelAnimationFrame(id);
-  },[art,draft,active,tracks.length]);
+  },[art,draft,active,tracks.length,loaded,fontKey]);
   useEffect(()=>()=>{if(result)URL.revokeObjectURL(result)},[result]);
   useEffect(()=>{
     if(autoPlay.current&&player.current&&urls[active]){
@@ -162,6 +173,16 @@ export default function Playlist(){
       <section className="pl-files">
         <fieldset disabled={!ready||busy}>
           <label className="pl-name">Tên playlist<input type="text" maxLength={60} value={draft.name??""} placeholder="Playlist cà phê" onChange={e=>{setResult("");setNote("");setDraft({...draft,name:e.target.value})}}/></label>
+          <div className="pl-fonts">
+            {(["playlistFont","songFont"] as const).map(key=>
+              <label key={key}>{key==="playlistFont"?"Font playlist":"Font bài hát"}
+                <select value={key==="playlistFont"?playlistFont:songFont}
+                  style={{font:typeface(key==="playlistFont"?playlistFont:songFont,16)}}
+                  onChange={e=>{setResult("");setNote("");setDraft({...draft,[key]:e.target.value})}}>
+                  {fonts.map(f=><option key={f.name} style={{font:typeface(f.name,16)}}>{f.name}</option>)}
+                </select>
+              </label>)}
+          </div>
           <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
           <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Bấm từng ô để thay riêng.</p>
@@ -177,7 +198,7 @@ export default function Playlist(){
           </div>)}
           {tracks.length<8&&<button className="pl-add" onClick={()=>update([...tracks,blank()])}>＋ Thêm bài · {tracks.length}/8</button>}
         </fieldset>
-        <button className="pl-export" disabled={!busy&&(!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
+        <button className="pl-export" disabled={!busy&&(loaded!==fontKey||!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
         <p role="status">{note}</p>
         {result&&<a href={result} download={"MinqCa-Playlist-"+seasons[season]+".mp4"}>Tải lại MP4 ↓</a>}
       </section>
