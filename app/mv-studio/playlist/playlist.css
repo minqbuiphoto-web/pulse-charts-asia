@@ -1,0 +1,45 @@
+.pl-studio{min-height:100vh;padding:0 5vw 64px;background:radial-gradient(ellipse at 24% 2%,#312333,transparent 48%),#0b0b10;color:#faf7f3;font:14px Arial,sans-serif}
+.pl-studio *{box-sizing:border-box}
+.pl-studio header,.pl-heading,.pl-now{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pl-studio header{height:68px;border-bottom:1px solid #ffffff21}
+.pl-studio a,.pl-heading span,.pl-studio em{color:#dbff67;text-decoration:none}
+.pl-studio header a{font-weight:700}
+.pl-studio h1{font-size:clamp(34px,4.2vw,60px);letter-spacing:-.045em;margin:30px 0}
+.pl-studio em{font-family:Georgia,serif;font-weight:400}
+.pl-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(380px,1fr);align-items:start;gap:28px}
+.pl-view{position:sticky;top:10px;min-width:0}
+.pl-studio fieldset{border:0;margin:0;padding:0;min-width:0}
+.pl-studio button,.pl-studio label{font:inherit;color:inherit;cursor:pointer}
+.pl-studio button{background:transparent;border:0}
+.pl-studio button:disabled,.pl-studio fieldset:disabled label{opacity:.45;cursor:default}
+.pl-studio :focus-visible,.pl-studio label:focus-within{outline:2px solid #dbff67;outline-offset:2px}
+.pl-studio .pl-seasons{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.pl-seasons legend,.pl-studio h2{font-weight:bold;font-size:18px;margin:0 0 14px}
+.pl-seasons button{position:relative;padding:0 0 8px;overflow:hidden;border:1px solid #ffffff25;border-radius:12px;background:#1b181f}
+.pl-seasons span{display:block;margin-bottom:8px;aspect-ratio:2.6;background:url('/playlist/seasons.png');background-size:200% 200%}
+.pl-seasons button[aria-pressed=true]{border-color:#d6ff4b;background:#26291e;color:#d6ff4b}
+.pl-view canvas{width:100%;display:block;aspect-ratio:16/9;border-radius:14px;background:#19151a}
+.pl-studio audio{width:100%;height:40px;color-scheme:dark}
+.pl-now{padding:16px 2px}.pl-now b{overflow-wrap:anywhere}
+.pl-now span,.pl-studio header span,.pl-files p,.pl-song small{font-size:12px;color:#b5afbe;line-height:1.55}
+.pl-now span{white-space:nowrap}
+.pl-files{padding:20px;border:1px solid #ffffff21;border-radius:18px;background:#141318;min-width:0}
+.pl-heading h2{margin:0}.pl-heading span{font-variant-numeric:tabular-nums}
+.pl-batch{display:flex;gap:10px;margin:18px 0 8px}
+.pl-studio .pick-file,.pl-studio .pl-cover{display:block;position:relative;overflow:hidden}
+.pl-studio input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pl-batch label,.pl-add{flex:1;text-align:center;background:#25222c;border:1px solid #484253;padding:12px 6px;border-radius:8px}
+.pl-files p{margin:10px 0}
+.pl-track{display:flex;gap:10px;align-items:center;padding:9px 6px;border:1px solid transparent;border-bottom-color:#ffffff15}
+.pl-track.selected{background:#d6ff4b09;border-color:#a9c64d88;border-radius:9px}
+.pl-track button{padding:3px;color:#c6becf}
+.pl-track .pl-number{font:600 13px monospace;color:#dbff67;min-width:26px}
+.pl-studio .pl-cover{width:51px;height:51px;display:grid;place-items:center;border-radius:6px;background:#25222c;color:#d0cbd9;font-size:12px}
+.pl-cover span{position:absolute;inset:0;background-size:cover;background-position:center}
+.pl-song{flex:1;min-width:0}.pl-song label{white-space:nowrap;text-overflow:ellipsis;font-weight:bold;padding:3px 0}
+.pl-sort{display:flex;gap:3px}.pl-sort button{font-size:18px;min-width:23px}
+.pl-files button:hover:enabled,.pl-studio label:hover{color:#d6ff4b}
+.pl-studio .pl-add{width:100%;margin-top:10px;border:1px dashed #575161}
+.pl-studio .pl-export{width:100%;background:#d6ff4b;color:#171b0c;padding:16px;font-weight:700;border-radius:10px;margin-top:18px}
+.pl-files .pl-export:hover:enabled{background:#e5ff94;color:#171b0c}
+@media(max-width:920px){.pl-layout{grid-template-columns:minmax(0,1fr)}.pl-view{position:static}.pl-studio{padding-inline:4vw}.pl-files{padding:13px}.pl-track{gap:5px}.pl-seasons span{aspect-ratio:1.7}}

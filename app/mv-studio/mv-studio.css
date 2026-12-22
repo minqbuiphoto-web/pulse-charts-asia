@@ -28,3 +28,4 @@
 .project-name-tools{display:flex;align-items:center;gap:4px;min-width:0}.project-name-tools input{flex:1;min-width:0;height:40px;padding:0 9px;border:1px solid #343945;border-radius:8px;background:#11141a;color:white}.project-name-tools button{flex:none;padding:7px;border:1px solid #505744;border-radius:6px;background:#182014;color:#dcff83;cursor:pointer}.project-name-tools button:disabled{opacity:.5}
 
 .text-style-card label.subtitle-outline-toggle{display:flex;align-items:center;gap:8px;cursor:pointer}.text-style-card .subtitle-outline-toggle input{width:16px;height:16px;margin:0;accent-color:#d6ff4b}
+.mode-tabs .playlist-link{display:flex;align-items:center;padding:12px 16px;border:1px solid #665283;border-radius:9px;background:#231b30;color:#dec8ff;font:800 10px Arial;text-decoration:none}.mode-tabs .playlist-link:hover{background:#392a50}.mode-tabs{flex-wrap:wrap}
