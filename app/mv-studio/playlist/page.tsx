@@ -108,20 +108,28 @@ export default function Playlist(){
     }
   },[active,urls]);
 
-  function update(next:Track[],index=active){
+  function update(next:Track[],index=active,hiddenTracks=draft.hiddenTracks??[]){
     player.current?.pause();
     setActive(Math.min(index,next.length-1));setResult("");setNote("");
-    setMedia(next);setDraft({...draft,tracks:next});
+    setMedia(next);setDraft({...draft,tracks:next,hiddenTracks});
+  }
+  function layout(count:number){
+    if(count===tracks.length)return;
+    const all=tracks.concat(draft.hiddenTracks??[]);
+    while(all.length<count)all.push(blank());
+    update(all.slice(0,count),active,all.slice(count));
   }
   function assign(type:"audio"|"cover",files:File[],at?:number){
     if(files.length>8){setNote("Mỗi playlist có tối đa 8 bài. Hãy chọn lại tối đa 8 file.");return}
-    const next=tracks.slice();
     const start=at??0;
+    const count=Math.max(tracks.length,start+files.length);
+    const all=tracks.concat(draft.hiddenTracks??[]);
+    const next=all.slice(0,count);
     files.forEach((file,i)=>{
       const previous=next[start+i]||blank();
       next[start+i]={...previous,[type]:file,title:type==="audio"?fileTitle(file):previous.title};
     });
-    update(next,start);
+    update(next,start,all.slice(count));
   }
   function move(index:number,to:number){
     const next=tracks.slice();
@@ -183,6 +191,15 @@ export default function Playlist(){
                 </select>
               </label>)}
           </div>
+          <div className="pl-count" role="group" aria-label="Bố cục bìa đĩa">
+            <strong>Bố cục bìa đĩa</strong>
+            {[5,6,7,8].map(n=><button type="button" key={n} aria-pressed={tracks.length===n} onClick={()=>layout(n)}>
+              <span aria-hidden="true">{[Math.ceil(n/2),Math.floor(n/2)].map((count,row)=>
+                <span key={row}>{Array.from({length:count},(_,i)=><i key={i}/>)}</span>)}</span>
+              {n} bài
+            </button>)}
+          </div>
+          {draft.hiddenTracks?.some(t=>t.audio||t.cover)&&<p>Bài ẩn vẫn lưu trong bản nháp. Chọn bố cục lớn hơn để hiện lại.</p>}
           <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
           <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Bấm từng ô để thay riêng.</p>
@@ -194,9 +211,8 @@ export default function Playlist(){
               setDraft({...draft,tracks:tracks.map((track,j)=>i===j?{...track,title:e.target.value}:track)});
             }}/> }<Picker label={t.audio?"Đổi nhạc":"＋ Chọn bài"} type="audio" onPick={files=>assign("audio",files,i)}/><small>{durations[i]?clock(durations[i]):"—"}</small></div>
             <div className="pl-sort"><button aria-label={"Đưa bài "+(i+1)+" lên"} disabled={!i} onClick={()=>move(i,i-1)}>↑</button><button aria-label={"Đưa bài "+(i+1)+" xuống"} disabled={i===tracks.length-1} onClick={()=>move(i,i+1)}>↓</button></div>
-            {tracks.length>6&&<button aria-label={"Bỏ bài "+(i+1)} onClick={()=>update(tracks.filter((_,j)=>i!==j))}>×</button>}
+            {tracks.length>5&&<button aria-label={"Bỏ bài "+(i+1)} onClick={()=>update(tracks.filter((_,j)=>i!==j))}>×</button>}
           </div>)}
-          {tracks.length<8&&<button className="pl-add" onClick={()=>update([...tracks,blank()])}>＋ Thêm bài · {tracks.length}/8</button>}
         </fieldset>
         <button className="pl-export" disabled={!busy&&(loaded!==fontKey||!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
         <p role="status">{note}</p>

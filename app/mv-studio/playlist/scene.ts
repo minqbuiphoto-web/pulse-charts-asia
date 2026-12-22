@@ -1,6 +1,6 @@
 import {typeface} from "./fonts";
 export type Track = { title: string; audio?: File; cover?: File };
-export type Draft = { name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
+export type Draft = { hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 export const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
 export const rotation = 6;
 export const width = 1920;
