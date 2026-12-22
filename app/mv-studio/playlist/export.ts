@@ -1,8 +1,8 @@
 import {AudioBufferSource, BufferTarget, StreamTarget, canEncodeAudio, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output} from "mediabunny";
-import {createScene, height, loadArtwork, rotation, width, type Draft} from "./scene";
+import {createScene, gapSeconds, height, loadArtwork, rotation, width, type Draft} from "./scene";
 
-// VP9 keeps the odd 1337-pixel width without a padded column.
-const codec="vp09.00.40.08";
+const codec="avc1.640028";
+const bitrate=8_000_000;
 const fps=30;
 const sampleRate=48000;
 const framesPerTurn=rotation*fps;
@@ -22,8 +22,8 @@ async function encodeTurn(draw:ReturnType<typeof createScene>, start:number, cou
     error(error){failure=error}
   });
   try{
-    encoder.configure({codec,width,height,framerate:fps,bitrate:5_000_000,
-      latencyMode:"quality"});
+    encoder.configure({codec,width,height,framerate:fps,bitrate,
+      latencyMode:"realtime",avc:{format:"avc"}});
     for(let i=0;i<count;i++){
       signal.throwIfAborted();
       if(failure)throw failure;
@@ -53,20 +53,23 @@ async function stereo(file:File){
   return mixer.startRendering();
 }
 
-export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof loadArtwork>>,signal:AbortSignal,progress:(message:string)=>void,file?:FileSystemWritableFileStream){
-  if(!window.VideoEncoder||!(await VideoEncoder.isConfigSupported({codec,width,height,framerate:fps,bitrate:5_000_000})).supported)throw new Error("Cần Chrome hoặc Edge hỗ trợ xuất VP9 ở 1337 × 752 px.");
-  if(!await canEncodeAudio("aac",{sampleRate,numberOfChannels:2,bitrate:256000})){
+export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof loadArtwork>>,signal:AbortSignal,progress:(message:string)=>void,totalSeconds:number,file?:FileSystemWritableFileStream){
+  if(!window.VideoEncoder||!(await VideoEncoder.isConfigSupported({codec,width,height,framerate:fps,bitrate})).supported)throw new Error("Cần Chrome hoặc Edge hỗ trợ xuất H.264 ở 1920 × 1080 px.");
+  if(!await canEncodeAudio("aac",{sampleRate,numberOfChannels:2,bitrate:384000})){
     (await import("@mediabunny/aac-encoder")).registerAacEncoder();
   }
   // Commit only after finalize succeeds. Cancelling a mux also closes its target.
   const target=file?new StreamTarget(new WritableStream({
     write:chunk=>file.write(chunk)
   }),{chunked:true}):new BufferTarget();
-  const output=new Output({target,format:new Mp4OutputFormat({fastStart:false})});
-  const audio=new AudioBufferSource({codec:"aac",bitrate:256000});
-  const video=new EncodedVideoPacketSource("vp9");
-  output.addAudioTrack(audio);
-  output.addVideoTrack(video,{frameRate:fps});
+  const output=new Output({target,format:new Mp4OutputFormat({fastStart:"reserve"})});
+  const audio=new AudioBufferSource({codec:"aac",bitrate:384000});
+  const video=new EncodedVideoPacketSource("avc");
+  // Reserve the MP4 index up front, allowing for imprecise container durations.
+  const limit=Math.ceil(totalSeconds*1.2)+30;
+  output.addAudioTrack(audio,{maximumPacketCount:Math.ceil(limit*sampleRate/1024)});
+  output.addVideoTrack(video,{frameRate:fps,maximumPacketCount:limit*fps});
+  const silence=new AudioBuffer({length:sampleRate*gapSeconds,numberOfChannels:2,sampleRate});
   await output.start();
   let samples=0,frame=0;
   try{
@@ -74,13 +77,16 @@ export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof l
       signal.throwIfAborted();
       progress("Đang dựng bài "+(index+1)+"/"+draft.tracks.length+" · "+track.title);
       const buffer=await stereo(track.audio!);
-      samples+=buffer.length;
+      const hasNext=index+1<draft.tracks.length;
+      // Hold this sleeve and keep the record spinning until the next song starts.
+      samples+=buffer.length+(hasNext?silence.length:0);
       const end=Math.round(samples*fps/sampleRate);
       if(end<=frame)throw new Error("File quá ngắn ở bài "+(index+1));
       const turn=await encodeTurn(createScene(draft,art,index),frame,Math.min(framesPerTurn,end-frame),signal);
       // Always start on an independent frame. Carry the rotation phase across songs.
       const first=frame;
       await audio.add(buffer);
+      if(hasNext)await audio.add(silence);
       while(frame<end){
         signal.throwIfAborted();
         const i=(frame-first)%turn.packets.length;

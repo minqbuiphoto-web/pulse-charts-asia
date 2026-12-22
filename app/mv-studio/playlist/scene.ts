@@ -13,8 +13,9 @@ export const groupFor=(id:number)=>groups.find(group=>group.ids.includes(id))!;
 export const sceneName=(id:number)=>id<4?variant(id):groupFor(id).name+" · "+variant(id);
 export const sceneFor=(draft:Draft,index:number)=>draft.tracks[index].scene??draft.season;
 export const rotation = 6;
-export const width = 1337;
-export const height = 752;
+export const gapSeconds = 2;
+export const width = 1920;
+export const height = 1080;
 export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
@@ -58,10 +59,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   const modern=scene>=4;
   const night=scene>=10;
   ctx.imageSmoothingQuality="high";
-  ctx.drawImage(scenes[scene],0,0);
-  // Map the original layout units to the exact output raster.
-  const scaleX=width/1920,scaleY=height/1080;
-  ctx.scale(scaleX,scaleY);
+  ctx.drawImage(scenes[scene],0,0,width,height);
   const accent="#f6d49b";
   const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
   const cx=968,cy=538,r=316;
@@ -203,7 +201,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
 
   return (target:CanvasRenderingContext2D,seconds:number)=>{
     target.drawImage(base,0,0);
-    target.save();target.scale(scaleX,scaleY);target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
+    target.save();target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
     // Two gilded arcs on the rotating outer label keep motion legible at small sizes.
     target.strokeStyle="#ebc689";target.lineWidth=3;
     for(const angle of [0,Math.PI]){

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {backgrounds,clock,createScene,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
+import {backgrounds,clock,createScene,gapSeconds,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
 import "./playlist.css";
 
@@ -36,6 +36,13 @@ export default function Playlist(){
   const player=useRef<HTMLAudioElement>(null);
   const preview=useRef<HTMLCanvasElement>(null);
   const autoPlay=useRef(false);
+  const gapTimer=useRef<number|undefined>(undefined);
+  function cancelGap(){
+    window.clearTimeout(gapTimer.current);
+    gapTimer.current=undefined;
+  }
+  useEffect(()=>()=>cancelGap(),[]);
+  const totalSeconds=durations.reduce((a,b)=>a+b,0)+gapSeconds*Math.max(0,durations.filter(d=>d>0).length-1);
   const {tracks,season,playlistFont="Dancing Script",songFont="Lora"}=draft;
   const [loaded,setLoaded]=useState("");
   const credit=creditFont(0);
@@ -110,6 +117,7 @@ export default function Playlist(){
   },[active,urls]);
 
   function update(next:Track[],index=active,hiddenTracks=draft.hiddenTracks??[]){
+    cancelGap();
     player.current?.pause();
     setActive(Math.min(index,next.length-1));setResult("");setNote("");
     setMedia(next);setDraft({...draft,tracks:next,hiddenTracks});
@@ -139,6 +147,7 @@ export default function Playlist(){
   }
   async function render(){
     if(!art||busy)return;
+    cancelGap();
     player.current?.pause();
     const job=new AbortController();
     let file:FileSystemWritableFileStream|undefined;
@@ -147,12 +156,12 @@ export default function Playlist(){
     setBusy(true);setNote("Chuẩn bị video…");
     try{
       const picker=window as Window & {showSaveFilePicker?:(options:{suggestedName:string})=>Promise<FileSystemFileHandle>};
-      if(durations.reduce((a,b)=>a+b,0)>300 && picker.showSaveFilePicker){
+      if(totalSeconds>300 && picker.showSaveFilePicker){
         const handle=await picker.showSaveFilePicker({suggestedName:name});
         file=await handle.createWritable();
       }
       const {exportPlaylist}=await import("./export");
-      const blob=await exportPlaylist(draft,art,job.signal,setNote,file);
+      const blob=await exportPlaylist(draft,art,job.signal,setNote,totalSeconds,file);
       if(!blob){setNote("Đã lưu "+tracks.length+" bài vào một file MP4.");return}
       const url=URL.createObjectURL(blob);
       setResult(url);setNote("Đã xuất "+tracks.length+" bài thành một video.");
@@ -167,7 +176,7 @@ export default function Playlist(){
   function assignScene(index:number,value:string){
     setResult("");setNote("");
     setDraft({...draft,tracks:tracks.map((t,i)=>i===index?{...t,scene:value===""?undefined:Number(value)}:t)});
-    if(player.current?.paused&&index!==active)setActive(index);
+    if(player.current?.paused&&index!==active){cancelGap();setActive(index)}
   }
   function chooseScene(i:number){setResult("");setNote("");setDraft({...draft,season:i})}
   const complete=tracks.filter(t=>t.audio&&t.cover).length;
@@ -186,8 +195,15 @@ export default function Playlist(){
         </fieldset>
         <canvas ref={preview} width={width} height={height} aria-label="Xem trước playlist"/>
         <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>{sceneName(sceneFor(draft,active))} · {width} × {height} px</span></div>
-        <audio ref={player} controls src={urls[active]||undefined} onEnded={()=>{
-          if(active+1<tracks.length&&urls[active+1]){autoPlay.current=true;setActive(active+1)}
+        <audio ref={player} controls src={urls[active]||undefined} onPlay={cancelGap} onSeeked={cancelGap} onEnded={()=>{
+          cancelGap();
+          if(!busy&&urls[active+1]){
+            gapTimer.current=window.setTimeout(()=>{
+              gapTimer.current=undefined;
+              autoPlay.current=true;
+              setActive(active+1);
+            },gapSeconds*1000);
+          }
         }}/>
       </section>
       <section className="pl-files">
@@ -210,11 +226,12 @@ export default function Playlist(){
             </button>)}
           </div>
           {draft.hiddenTracks?.some(t=>t.audio||t.cover)&&<p>Bài ẩn vẫn lưu trong bản nháp. Tăng số bài để hiện lại.</p>}
-          <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
+          <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(totalSeconds)}</span></div>
+          <p>Xuất MP4 Full HD 1080p · Nghỉ {gapSeconds} giây giữa các bài.</p>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
           <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Chọn nền ở từng bài để thay riêng, hoặc giữ nền chung.</p>
           {tracks.map((t,i)=><div key={i} className={"pl-track "+(active===i?"selected":"")}>
-            <button className="pl-number" aria-label={"Xem bài "+(i+1)} onClick={()=>{autoPlay.current=!!player.current&&!player.current.paused&&active!==i;setActive(i)}}>{String(i+1).padStart(2,"0")}</button>
+            <button className="pl-number" aria-label={"Xem bài "+(i+1)} onClick={()=>{cancelGap();autoPlay.current=!!player.current&&!player.current.paused&&active!==i;setActive(i)}}>{String(i+1).padStart(2,"0")}</button>
             <label className="pl-cover">{t.cover&&art?.covers[i]?<Cover file={t.cover!}/>: "+ Bìa"}<input aria-label={"Bìa bài "+(i+1)} type="file" accept="image/*" onChange={e=>{if(e.target.files?.[0])assign("cover",[e.target.files[0]],i);e.target.value=""}}/></label>
             <div className="pl-song">{t.audio&&<input type="text" aria-label={"Tên bài "+(i+1)} value={t.title} placeholder="Tên bài hát" onChange={e=>{
               setNote("");setResult("");
