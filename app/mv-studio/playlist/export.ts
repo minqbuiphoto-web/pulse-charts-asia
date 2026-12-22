@@ -1,4 +1,5 @@
-import {AudioBufferSource, BufferTarget, StreamTarget, canEncodeAudio, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output} from "mediabunny";
+import {spectrum} from "./spectrum";
+import {AudioBufferSource, BufferTarget, CanvasSource, StreamTarget, canEncodeAudio, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output} from "mediabunny";
 import {createScene, gapSeconds, height, loadArtwork, rotation, width, type Draft} from "./scene";
 
 const codec="avc1.640028";
@@ -64,7 +65,12 @@ export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof l
   }),{chunked:true}):new BufferTarget();
   const output=new Output({target,format:new Mp4OutputFormat({fastStart:"reserve"})});
   const audio=new AudioBufferSource({codec:"aac",bitrate:384000});
-  const video=new EncodedVideoPacketSource("avc");
+  const canvas=document.createElement("canvas");
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext("2d")!;
+  // A spectrum changes on every frame. Keep the faster cyclic encoder for plain vinyl.
+  const video=draft.waveform===false?new EncodedVideoPacketSource("avc"):
+    new CanvasSource(canvas,{codec:"avc",fullCodecString:codec,bitrate,keyFrameInterval:2,latencyMode:"quality"});
   // Reserve the MP4 index up front, allowing for imprecise container durations.
   const limit=Math.ceil(totalSeconds*1.2)+30;
   output.addAudioTrack(audio,{maximumPacketCount:Math.ceil(limit*sampleRate/1024)});
@@ -79,14 +85,28 @@ export async function exportPlaylist(draft:Draft,art:Awaited<ReturnType<typeof l
       const buffer=await stereo(track.audio!);
       const hasNext=index+1<draft.tracks.length;
       // Hold this sleeve and keep the record spinning until the next song starts.
+      const startSample=samples;
       samples+=buffer.length+(hasNext?silence.length:0);
       const end=Math.round(samples*fps/sampleRate);
       if(end<=frame)throw new Error("File quá ngắn ở bài "+(index+1));
-      const turn=await encodeTurn(createScene(draft,art,index),frame,Math.min(framesPerTurn,end-frame),signal);
+      const draw=createScene(draft,art,index);
       // Always start on an independent frame. Carry the rotation phase across songs.
       const first=frame;
       await audio.add(buffer);
       if(hasNext)await audio.add(silence);
+      if(video instanceof CanvasSource){
+        const measure=spectrum(buffer);
+        while(frame<end){
+          signal.throwIfAborted();
+          const seconds=frame/fps;
+          draw(ctx,seconds,measure(seconds-startSample/sampleRate));
+          await video.add(seconds,1/fps,{keyFrame:frame===first});
+          frame++;
+          if(frame%fps===0)progress("Đang dựng bài "+(index+1)+"/"+draft.tracks.length+" · "+Math.floor(100*(frame-first)/(end-first))+"%");
+        }
+        continue;
+      }
+      const turn=await encodeTurn(draw,frame,Math.min(framesPerTurn,end-frame),signal);
       while(frame<end){
         signal.throwIfAborted();
         const i=(frame-first)%turn.packets.length;

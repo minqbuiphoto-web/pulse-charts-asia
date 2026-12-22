@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {backgrounds,clock,createScene,gapSeconds,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
+import {spectrum} from "./spectrum";
 import "./playlist.css";
 
 const blank=():Track=>({title:""});
@@ -34,6 +35,7 @@ export default function Playlist(){
   const db=useRef<IDBDatabase|null>(null);
   const controller=useRef<AbortController|null>(null);
   const player=useRef<HTMLAudioElement>(null);
+  const meter=useRef<ReturnType<typeof spectrum>|null>(null);
   const preview=useRef<HTMLCanvasElement>(null);
   const autoPlay=useRef(false);
   const gapTimer=useRef<number|undefined>(undefined);
@@ -96,18 +98,30 @@ export default function Playlist(){
     });
     return ()=>{live=false;files.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
   },[media]);
+  const playingFile=tracks[active]?.audio;
   useEffect(()=>{
-    if(loaded!==fontKey||!art||!preview.current||art.covers.length!==tracks.length)return;
+    meter.current=null;
+    if(!playingFile||draft.waveform===false||busy)return;
+    let live=true;
+    const decoder=new OfflineAudioContext(2,1,48000);
+    playingFile.arrayBuffer().then(data=>live?decoder.decodeAudioData(data):null).then(buffer=>{
+      if(live&&buffer)meter.current=spectrum(buffer);
+    }).catch(()=>{if(live)setNote("Không đọc được sóng âm của bài này.")});
+    return ()=>{live=false;meter.current=null};
+  },[playingFile,draft.waveform,busy]);
+  useEffect(()=>{
+    if(busy||loaded!==fontKey||!art||!preview.current||art.covers.length!==tracks.length)return;
     const draw=createScene(draft,art,active);
     const ctx=preview.current.getContext("2d")!;
     let id=0;
     function animate(now:number){
-      draw(ctx,now/1000);
+      const audio=player.current;
+      draw(ctx,now/1000,audio&&!audio.paused?meter.current?.(audio.currentTime):undefined);
       id=requestAnimationFrame(animate);
     }
     animate(performance.now());
     return ()=>cancelAnimationFrame(id);
-  },[art,draft,active,tracks.length,loaded,fontKey]);
+  },[art,draft,active,tracks.length,loaded,fontKey,busy]);
   useEffect(()=>()=>{if(result)URL.revokeObjectURL(result)},[result]);
   useEffect(()=>{
     if(autoPlay.current&&player.current&&urls[active]){
@@ -219,6 +233,9 @@ export default function Playlist(){
                 </select>
               </label>)}
           </div>
+          <label className="pl-wave"><input type="checkbox" checked={draft.waveform!==false} onChange={e=>{
+            setResult("");setNote("");setDraft({...draft,waveform:e.target.checked});
+          }}/> Sóng âm theo nhạc dưới đĩa than</label>
           <div className="pl-count" role="group" aria-label="Số bài trong playlist">
             <strong>Số bài trong playlist</strong>
             {[5,6,7,8].map(n=><button type="button" key={n} aria-pressed={tracks.length===n} onClick={()=>layout(n)}>

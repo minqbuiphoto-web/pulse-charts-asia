@@ -71,3 +71,5 @@
 .pl-song .pl-background{display:block;width:100%;min-width:0;margin:5px 0 1px;padding:6px 4px;border-radius:6px;color:#e9e4ef;background:#151720;border:1px solid #ffffff25;font:12px Arial}
 .pl-background:focus{outline:1px solid #dbff67}
 .pl-now span{text-align:right}
+
+.pl-files .pl-wave{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;margin:0 0 18px}.pl-wave input{width:17px;height:17px;accent-color:#d9ff64}
