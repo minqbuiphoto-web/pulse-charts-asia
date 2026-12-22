@@ -1,11 +1,21 @@
 import {creditFont,typeface} from "./fonts";
-export type Track = { title: string; audio?: File; cover?: File };
+export type Track = { title: string; scene?:number; audio?: File; cover?: File };
 export type Draft = { hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
-export const seasons = ["Xuân", "Hạ", "Thu", "Đông", "China", "Korea", "Japan"];
+// Keep 0–6 stable for drafts saved before time-of-day variants.
+export const groups=[
+  {name:"Bốn mùa",ids:[0,1,2,3]},
+  {name:"China",ids:[4,7,10]},
+  {name:"Korea",ids:[5,8,11]},
+  {name:"Japan",ids:[6,9,12]}
+];
+export const variant=(id:number)=>id<4?["Xuân","Hạ","Thu","Đông"][id]:["Sáng","Hoàng hôn","Đêm lên đèn"][Math.floor((id-4)/3)];
+export const groupFor=(id:number)=>groups.find(group=>group.ids.includes(id))!;
+export const sceneName=(id:number)=>id<4?variant(id):groupFor(id).name+" · "+variant(id);
+export const sceneFor=(draft:Draft,index:number)=>draft.tracks[index].scene??draft.season;
 export const rotation = 6;
 export const width = 1337;
 export const height = 752;
-export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan"].map(id=>"/playlist/"+id+".webp");
+export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -44,14 +54,16 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   base.height = height;
   const ctx = base.getContext("2d")!;
   const {scenes,deck,logo,covers} = art;
-  const modern=draft.season>=4;
+  const scene=sceneFor(draft,active);
+  const modern=scene>=4;
+  const night=scene>=10;
   ctx.imageSmoothingQuality="high";
-  ctx.drawImage(scenes[draft.season],0,0);
+  ctx.drawImage(scenes[scene],0,0);
   // Map the original layout units to the exact output raster.
   const scaleX=width/1920,scaleY=height/1080;
   ctx.scale(scaleX,scaleY);
   const accent="#f6d49b";
-  const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][draft.season];
+  const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
   const cx=968,cy=538,r=316;
   const circle=(x:number,y:number,radius:number)=>{
     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
@@ -81,8 +93,13 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   rightPanel.rect(0,0,1920,1080);
   ctx.clip(rightPanel,"evenodd");
   const wash=ctx.createLinearGradient(0,0,0,1080);
+  if(night){
+    wash.addColorStop(0,"#07102000");wash.addColorStop(.56,"#07102011");
+    wash.addColorStop(.80,"#091226d9");wash.addColorStop(1,"#081020f2");
+  }else{
   wash.addColorStop(0,"#fffaf507");wash.addColorStop(.56,"#fffaf522");
   wash.addColorStop(.80,"#fffaf5ea");wash.addColorStop(1,"#fffaf5fa");
+  }
   ctx.fillStyle=wash;ctx.fillRect(0,0,1920,1080);
   ctx.restore();
 
@@ -93,7 +110,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.drawImage(logo,72,32,270,270*logo.height/logo.width);
   ctx.restore();
   ctx.fillStyle="#fff8e9";ctx.textBaseline="middle";
-  ctx.font=typeface(creditFont(draft.season),modern?30:40);
+  ctx.font=typeface(creditFont(scene),modern?30:40);
   ctx.fillText("Lời Việt sát nghĩa bởi Minq Bui",374,90,590);
   const playlistName=draft.name?.trim().normalize("NFC")||"MinqCa Studio";
   const headingFont=draft.playlistFont??"Dancing Script";
@@ -133,10 +150,10 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.save();
   ctx.shadowColor="#2b1b1655";ctx.shadowBlur=34;ctx.shadowOffsetY=17;
   ctx.fillStyle="#fffdf6";const coverSize=modern?390:460;
-  ctx.fillRect((modern?1620:1596)-coverSize/2,776-coverSize,coverSize,coverSize);
+  ctx.fillRect((modern?1640:1596)-coverSize/2,776-coverSize,coverSize,coverSize);
   ctx.restore();
-  sleeve(active,(modern?1629:1605)-coverSize/2,785-coverSize,coverSize-18);
-  ctx.textAlign="center";ctx.fillStyle=ink;
+  sleeve(active,(modern?1649:1605)-coverSize/2,785-coverSize,coverSize-18);
+  ctx.textAlign="center";ctx.fillStyle=night?"#fff6dd":ink;
   ctx.font="bold 24px Arial";
   ctx.fillText("ĐANG PHÁT    /    "+pad(active+1)+"  ·  "+pad(covers.length),1596,847);
   const now=lines(title(active),font,51,540,2);

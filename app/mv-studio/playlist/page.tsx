@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {backgrounds,clock,createScene,height,loadArtwork,seasons,width,type Draft,type Track} from "./scene";
+import {backgrounds,clock,createScene,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
 import "./playlist.css";
 
@@ -38,12 +38,12 @@ export default function Playlist(){
   const autoPlay=useRef(false);
   const {tracks,season,playlistFont="Dancing Script",songFont="Lora"}=draft;
   const [loaded,setLoaded]=useState("");
-  const credit=creditFont(season);
+  const credit=creditFont(0);
   const fontKey=playlistFont+"/"+songFont+"/"+credit;
   useEffect(()=>{
     let live=true;
     const sample="MinqCa Những ngày thu vàng Đắk Lắk Ớ Ề Ữ ộ ỵ ê à ă ư –";
-    Promise.all([playlistFont,songFont,credit].map(font=>document.fonts.load(typeface(font,64),sample)))
+    Promise.all([playlistFont,songFont,credit,creditFont(4)].map(font=>document.fonts.load(typeface(font,64),sample)))
       .then(()=>{if(live)setLoaded(fontKey)})
       .catch(()=>{if(live)setNote("Không tải được phông chữ. Hãy chọn kiểu khác hoặc tải lại trang.")});
     return ()=>{live=false};
@@ -142,7 +142,7 @@ export default function Playlist(){
     player.current?.pause();
     const job=new AbortController();
     let file:FileSystemWritableFileStream|undefined;
-    const name="MinqCa-Playlist-"+seasons[season]+".mp4";
+    const name="MinqCa-Playlist-"+sceneName(season)+".mp4";
     controller.current=job;
     setBusy(true);setNote("Chuẩn bị video…");
     try{
@@ -157,13 +157,18 @@ export default function Playlist(){
       const url=URL.createObjectURL(blob);
       setResult(url);setNote("Đã xuất "+tracks.length+" bài thành một video.");
       const link=document.createElement("a");
-      link.href=url;link.download="MinqCa-Playlist-"+seasons[season]+".mp4";link.click();
+      link.href=url;link.download="MinqCa-Playlist-"+sceneName(season)+".mp4";link.click();
     }catch(error){
       await file?.abort().catch(()=>{});
       setNote(job.signal.aborted||error instanceof DOMException&&error.name==="AbortError"?"Đã hủy xuất video.":error instanceof Error?error.message:"Chưa xuất được MP4.");
     }finally{setBusy(false)}
   }
-  const modern=season>=4;
+  const group=groupFor(season);
+  function assignScene(index:number,value:string){
+    setResult("");setNote("");
+    setDraft({...draft,tracks:tracks.map((t,i)=>i===index?{...t,scene:value===""?undefined:Number(value)}:t)});
+    if(player.current?.paused&&index!==active)setActive(index);
+  }
   function chooseScene(i:number){setResult("");setNote("");setDraft({...draft,season:i})}
   const complete=tracks.filter(t=>t.audio&&t.cover).length;
   return <main className="pl-studio">
@@ -172,16 +177,15 @@ export default function Playlist(){
     <div className="pl-layout">
       <section className="pl-view">
         <fieldset disabled={busy||!ready} className="pl-mode">
-          <legend>Chọn bối cảnh</legend>
-          <button aria-pressed={!modern} onClick={()=>modern&&chooseScene(0)}>Bốn mùa</button>
-          <button aria-pressed={modern} onClick={()=>!modern&&chooseScene(4)}>Hiện đại</button>
+          <legend>Nền chung của playlist</legend>
+          {groups.map(g=><button key={g.name} aria-pressed={g===group} onClick={()=>g!==group&&chooseScene(g.ids[0])}>{g.name}</button>)}
         </fieldset>
-        <fieldset disabled={busy||!ready} className={"pl-seasons"+(modern?" pl-cities":"")}>
-          {seasons.map((name,i)=>(i>=4)===modern&&<button key={name} aria-pressed={season===i} onClick={()=>chooseScene(i)}>
-            <span style={{backgroundImage:"url("+backgrounds[i]+")"}}/>{name}</button>)}
+        <fieldset disabled={busy||!ready} className={"pl-seasons"+(season>=4?" pl-cities":"")}>
+          {group.ids.map(i=><button key={i} aria-pressed={season===i} onClick={()=>chooseScene(i)}>
+            <span style={{backgroundImage:"url("+backgrounds[i]+")"}}/>{variant(i)}</button>)}
         </fieldset>
         <canvas ref={preview} width={width} height={height} aria-label="Xem trước playlist"/>
-        <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>{width} × {height} px</span></div>
+        <div className="pl-now"><b>{String(active+1).padStart(2,"0")} · {tracks[active].title||"Chọn nhạc để nghe thử"}</b><span>{sceneName(sceneFor(draft,active))} · {width} × {height} px</span></div>
         <audio ref={player} controls src={urls[active]||undefined} onEnded={()=>{
           if(active+1<tracks.length&&urls[active+1]){autoPlay.current=true;setActive(active+1)}
         }}/>
@@ -208,21 +212,26 @@ export default function Playlist(){
           {draft.hiddenTracks?.some(t=>t.audio||t.cover)&&<p>Bài ẩn vẫn lưu trong bản nháp. Tăng số bài để hiện lại.</p>}
           <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
-          <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Bấm từng ô để thay riêng.</p>
+          <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Chọn nền ở từng bài để thay riêng, hoặc giữ nền chung.</p>
           {tracks.map((t,i)=><div key={i} className={"pl-track "+(active===i?"selected":"")}>
             <button className="pl-number" aria-label={"Xem bài "+(i+1)} onClick={()=>{autoPlay.current=!!player.current&&!player.current.paused&&active!==i;setActive(i)}}>{String(i+1).padStart(2,"0")}</button>
             <label className="pl-cover">{t.cover&&art?.covers[i]?<Cover file={t.cover!}/>: "+ Bìa"}<input aria-label={"Bìa bài "+(i+1)} type="file" accept="image/*" onChange={e=>{if(e.target.files?.[0])assign("cover",[e.target.files[0]],i);e.target.value=""}}/></label>
             <div className="pl-song">{t.audio&&<input type="text" aria-label={"Tên bài "+(i+1)} value={t.title} placeholder="Tên bài hát" onChange={e=>{
               setNote("");setResult("");
               setDraft({...draft,tracks:tracks.map((track,j)=>i===j?{...track,title:e.target.value}:track)});
-            }}/> }<Picker label={t.audio?"Đổi nhạc":"＋ Chọn bài"} type="audio" onPick={files=>assign("audio",files,i)}/><small>{durations[i]?clock(durations[i]):"—"}</small></div>
+            }}/> }<Picker label={t.audio?"Đổi nhạc":"＋ Chọn bài"} type="audio" onPick={files=>assign("audio",files,i)}/><small>{durations[i]?clock(durations[i]):"—"}</small>
+              <select className="pl-background" aria-label={"Nền bài "+(i+1)} value={t.scene??""} onChange={e=>assignScene(i,e.target.value)}>
+                <option value="">Nền chung · {sceneName(season)}</option>
+                {groups.map(g=><optgroup label={g.name} key={g.name}>{g.ids.map(id=><option key={id} value={id}>{sceneName(id)}</option>)}</optgroup>)}
+              </select>
+            </div>
             <div className="pl-sort"><button aria-label={"Đưa bài "+(i+1)+" lên"} disabled={!i} onClick={()=>move(i,i-1)}>↑</button><button aria-label={"Đưa bài "+(i+1)+" xuống"} disabled={i===tracks.length-1} onClick={()=>move(i,i+1)}>↓</button></div>
             {tracks.length>5&&<button aria-label={"Bỏ bài "+(i+1)} onClick={()=>update(tracks.filter((_,j)=>i!==j))}>×</button>}
           </div>)}
         </fieldset>
         <button className="pl-export" disabled={!busy&&(loaded!==fontKey||!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
         <p role="status">{note}</p>
-        {result&&<a href={result} download={"MinqCa-Playlist-"+seasons[season]+".mp4"}>Tải lại MP4 ↓</a>}
+        {result&&<a href={result} download={"MinqCa-Playlist-"+sceneName(season)+".mp4"}>Tải lại MP4 ↓</a>}
       </section>
     </div>
   </main>;
