@@ -191,15 +191,13 @@ export default function Playlist(){
                 </select>
               </label>)}
           </div>
-          <div className="pl-count" role="group" aria-label="Bố cục bìa đĩa">
-            <strong>Bố cục bìa đĩa</strong>
+          <div className="pl-count" role="group" aria-label="Số bài trong playlist">
+            <strong>Số bài trong playlist</strong>
             {[5,6,7,8].map(n=><button type="button" key={n} aria-pressed={tracks.length===n} onClick={()=>layout(n)}>
-              <span aria-hidden="true">{[Math.ceil(n/2),Math.floor(n/2)].map((count,row)=>
-                <span key={row}>{Array.from({length:count},(_,i)=><i key={i}/>)}</span>)}</span>
               {n} bài
             </button>)}
           </div>
-          {draft.hiddenTracks?.some(t=>t.audio||t.cover)&&<p>Bài ẩn vẫn lưu trong bản nháp. Chọn bố cục lớn hơn để hiện lại.</p>}
+          {draft.hiddenTracks?.some(t=>t.audio||t.cover)&&<p>Bài ẩn vẫn lưu trong bản nháp. Tăng số bài để hiện lại.</p>}
           <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
           <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Bấm từng ô để thay riêng.</p>

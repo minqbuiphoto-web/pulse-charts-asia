@@ -58,6 +58,3 @@
 .pl-count strong{grid-column:1/-1;font-size:13px}
 .pl-count button{padding:10px 0;border:1px solid #ffffff28;border-radius:9px;background:#0b0d13;color:#d6d4dc;font:600 13px Arial}
 .pl-count button[aria-pressed=true]{color:#d9ff64;background:#caff5210;border-color:#caff52}
-.pl-count button>span{display:grid;gap:3px;margin:0 auto 6px}
-.pl-count span span{display:flex;gap:3px;justify-content:center}
-.pl-count i{width:8px;height:8px;background:currentColor;border-radius:1px}
