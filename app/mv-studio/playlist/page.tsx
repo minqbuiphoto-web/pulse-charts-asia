@@ -19,6 +19,8 @@ function Picker({label,type,onPick,multiple=false}:{label:string;type:"audio"|"c
 
 export default function Playlist(){
   const [draft,setDraft]=useState(initial);
+  // Editing titles must not reload the audio player or decode the covers again.
+  const [media,setMedia]=useState(initial.tracks);
   const [art,setArt]=useState<Awaited<ReturnType<typeof loadArtwork>>>();
   const [active,setActive]=useState(0);
   const [urls,setUrls]=useState<string[]>([]);
@@ -46,7 +48,7 @@ export default function Playlist(){
       db.current=open.result;
       const read=open.result.transaction("drafts").objectStore("drafts").get("playlist");
       read.onerror=fail;
-      read.onsuccess=()=>{if(live){if(read.result)setDraft(read.result);setReady(true)}};
+      read.onsuccess=()=>{if(live){if(read.result){setDraft(read.result);setMedia(read.result.tracks)}setReady(true)}};
     };
     return ()=>{live=false;db.current?.close();controller.current?.abort()};
   },[]);
@@ -60,6 +62,7 @@ export default function Playlist(){
   },[draft,ready]);
   useEffect(()=>{
     let live=true;
+    const tracks=media;
     setArt(undefined);
     loadArtwork(tracks).then(data=>{if(live)setArt(data)}).catch(()=>{if(live)setNote("Không đọc được bìa. Hãy chọn lại ảnh JPG, PNG hoặc WebP.")});
     const files=tracks.map(t=>t.audio?URL.createObjectURL(t.audio):"");
@@ -73,7 +76,7 @@ export default function Playlist(){
       audio.src=url;
     });
     return ()=>{live=false;files.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
-  },[tracks]);
+  },[media]);
   useEffect(()=>{
     if(!art||!preview.current||art.covers.length!==tracks.length)return;
     const draw=createScene(draft,art,active);
@@ -97,7 +100,7 @@ export default function Playlist(){
   function update(next:Track[],index=active){
     player.current?.pause();
     setActive(Math.min(index,next.length-1));setResult("");setNote("");
-    setDraft({...draft,tracks:next});
+    setMedia(next);setDraft({...draft,tracks:next});
   }
   function assign(type:"audio"|"cover",files:File[],at?:number){
     if(files.length>8){setNote("Mỗi playlist có tối đa 8 bài. Hãy chọn lại tối đa 8 file.");return}
@@ -158,19 +161,23 @@ export default function Playlist(){
       </section>
       <section className="pl-files">
         <fieldset disabled={!ready||busy}>
+          <label className="pl-name">Tên playlist<input type="text" maxLength={60} value={draft.name??""} placeholder="Playlist cà phê" onChange={e=>{setResult("");setNote("");setDraft({...draft,name:e.target.value})}}/></label>
           <div className="pl-heading"><h2>Danh sách phát</h2><span>{clock(durations.reduce((a,b)=>a+b,0))}</span></div>
           <div className="pl-batch"><Picker label="Chọn nhiều bài" type="audio" multiple onPick={files=>assign("audio",files)}/><Picker label="Chọn nhiều bìa" type="cover" multiple onPick={files=>assign("cover",files)}/></div>
           <p>Ghép nhạc và bìa theo thứ tự file từ ô đầu tiên. Bấm từng ô để thay riêng.</p>
           {tracks.map((t,i)=><div key={i} className={"pl-track "+(active===i?"selected":"")}>
             <button className="pl-number" aria-label={"Xem bài "+(i+1)} onClick={()=>{autoPlay.current=!!player.current&&!player.current.paused&&active!==i;setActive(i)}}>{String(i+1).padStart(2,"0")}</button>
             <label className="pl-cover">{t.cover&&art?.covers[i]?<Cover file={t.cover!}/>: "+ Bìa"}<input aria-label={"Bìa bài "+(i+1)} type="file" accept="image/*" onChange={e=>{if(e.target.files?.[0])assign("cover",[e.target.files[0]],i);e.target.value=""}}/></label>
-            <div className="pl-song"><Picker label={t.title||"＋ Chọn bài"} type="audio" onPick={files=>assign("audio",files,i)}/><small>{durations[i]?clock(durations[i]):"—"}</small></div>
+            <div className="pl-song">{t.audio&&<input type="text" aria-label={"Tên bài "+(i+1)} value={t.title} placeholder="Tên bài hát" onChange={e=>{
+              setNote("");setResult("");
+              setDraft({...draft,tracks:tracks.map((track,j)=>i===j?{...track,title:e.target.value}:track)});
+            }}/> }<Picker label={t.audio?"Đổi nhạc":"＋ Chọn bài"} type="audio" onPick={files=>assign("audio",files,i)}/><small>{durations[i]?clock(durations[i]):"—"}</small></div>
             <div className="pl-sort"><button aria-label={"Đưa bài "+(i+1)+" lên"} disabled={!i} onClick={()=>move(i,i-1)}>↑</button><button aria-label={"Đưa bài "+(i+1)+" xuống"} disabled={i===tracks.length-1} onClick={()=>move(i,i+1)}>↓</button></div>
             {tracks.length>6&&<button aria-label={"Bỏ bài "+(i+1)} onClick={()=>update(tracks.filter((_,j)=>i!==j))}>×</button>}
           </div>)}
           {tracks.length<8&&<button className="pl-add" onClick={()=>update([...tracks,blank()])}>＋ Thêm bài · {tracks.length}/8</button>}
         </fieldset>
-        <button className="pl-export" disabled={!busy&&(!art||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
+        <button className="pl-export" disabled={!busy&&(!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
         <p role="status">{note}</p>
         {result&&<a href={result} download={"MinqCa-Playlist-"+seasons[season]+".mp4"}>Tải lại MP4 ↓</a>}
       </section>

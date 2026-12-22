@@ -43,3 +43,9 @@
 .pl-studio .pl-export{width:100%;background:#d6ff4b;color:#171b0c;padding:16px;font-weight:700;border-radius:10px;margin-top:18px}
 .pl-files .pl-export:hover:enabled{background:#e5ff94;color:#171b0c}
 @media(max-width:920px){.pl-layout{grid-template-columns:minmax(0,1fr)}.pl-view{position:static}.pl-studio{padding-inline:4vw}.pl-files{padding:13px}.pl-track{gap:5px}.pl-seasons span{aspect-ratio:1.7}}
+
+.pl-files .pl-name{display:block;margin-bottom:18px;font-weight:700}
+.pl-files input[type=text]{display:block;box-sizing:border-box;width:100%;border:1px solid #ffffff26;border-radius:7px;background:#090b10;font:600 15px Arial;color:#fff;padding:10px 12px;margin-top:8px}
+.pl-files .pl-song input[type=text]{margin:0;padding:4px 3px;background:transparent;border-color:transparent;font-size:14px;text-overflow:ellipsis}
+.pl-files input[type=text]:is(:hover,:focus){border-color:#cfff57;outline:none}
+.pl-song input+label.pick-file{display:inline-block;font-size:12px;color:#d6ff65;margin:0 12px 0 4px;vertical-align:middle}
