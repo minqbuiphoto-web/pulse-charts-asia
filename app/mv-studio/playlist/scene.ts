@@ -45,16 +45,18 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   const {room,deck,logo,cities,covers} = art;
   const modern=draft.season>=4;
   ctx.imageSmoothingQuality="high";
+  // Mirror only the painting, putting the skyline and peaks behind the track list.
+  ctx.save();
+  ctx.translate(width,0);
+  ctx.scale(-1,1);
   if(modern){
     const h=cities.height/3;
     ctx.drawImage(cities,0,(draft.season-4)*h+2,cities.width,h-4,0,0,width,height);
-    const mist=ctx.createLinearGradient(0,670,0,height);
-    mist.addColorStop(0,"#ffffff00");mist.addColorStop(.42,"#fffaf5eb");mist.addColorStop(1,"#fffaf5fa");
-    ctx.fillStyle=mist;ctx.fillRect(0,670,width,height-670);
   }else{
     const w=room.width/2,h=room.height/2;
     ctx.drawImage(room,(draft.season%2)*w+3,Math.floor(draft.season/2)*h+3,w-6,h-6,0,0,width,height);
   }
+  ctx.restore();
   const accent="#f6d49b";
   const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][draft.season];
   const cx=968,cy=538,r=316;
@@ -78,10 +80,22 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
     return [text];
   }
   // A diagonal division continues behind the platter.
-  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(1100,0);ctx.lineTo(836,height);ctx.lineTo(0,height);ctx.closePath();
+  const leftPanel=new Path2D();
+  leftPanel.moveTo(0,0);leftPanel.lineTo(1100,0);leftPanel.lineTo(836,height);leftPanel.lineTo(0,height);leftPanel.closePath();
+  // Keep the right half luminous, with extra contrast beneath the song title.
+  ctx.save();
+  const rightPanel=new Path2D(leftPanel);
+  rightPanel.rect(0,0,width,height);
+  ctx.clip(rightPanel,"evenodd");
+  const wash=ctx.createLinearGradient(0,0,0,height);
+  wash.addColorStop(0,"#fffaf526");wash.addColorStop(.56,"#fffaf549");
+  wash.addColorStop(.80,"#fffaf5ea");wash.addColorStop(1,"#fffaf5fa");
+  ctx.fillStyle=wash;ctx.fillRect(0,0,width,height);
+  ctx.restore();
+
   const panel=ctx.createLinearGradient(0,0,940,1050);
-  panel.addColorStop(0,"#766c62");panel.addColorStop(.37,"#323440f7");panel.addColorStop(1,ink+"ef");
-  ctx.fillStyle=panel;ctx.fill();
+  panel.addColorStop(0,"#25252ba6");panel.addColorStop(.36,"#0b0e1aba");panel.addColorStop(1,ink+"c2");
+  ctx.fillStyle=panel;ctx.fill(leftPanel);
   ctx.save();ctx.shadowColor="#140f08aa";ctx.shadowBlur=9;ctx.shadowOffsetY=2;
   ctx.drawImage(logo,72,32,270,270*logo.height/logo.width);
   ctx.restore();
