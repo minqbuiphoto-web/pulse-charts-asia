@@ -23,11 +23,11 @@ async function loadImage(source: string | Blob) {
 }
 
 export async function loadArtwork(tracks: Track[]) {
-  const [room, deck, ...covers] = await Promise.all([
-    loadImage("/playlist/seasons.png"), loadImage("/playlist/deck.png"),
+  const [room, deck, logo, ...covers] = await Promise.all([
+    loadImage("/playlist/seasons.png"), loadImage("/playlist/deck.png"), loadImage("/playlist/minqca.png"),
     ...tracks.map(t => t.cover ? loadImage(t.cover) : null)
   ]);
-  return {room: room!, deck: deck!, covers};
+  return {room: room!, deck: deck!, logo: logo!, covers};
 }
 
 function square(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, side: number) {
@@ -41,7 +41,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   base.width = width;
   base.height = height;
   const ctx = base.getContext("2d")!;
-  const {room,deck,covers} = art;
+  const {room,deck,logo,covers} = art;
   const w = room.width/2, h = room.height/2;
   ctx.drawImage(room, (draft.season%2)*w+3, Math.floor(draft.season/2)*h+3, w-6,h-6,0,0,width,height);
   const shade = ctx.createLinearGradient(0,0,0,height);
@@ -92,8 +92,8 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.restore();
   ctx.textAlign="left";
   ctx.shadowColor="#130904";ctx.shadowOffsetY=4;ctx.shadowBlur=12;
-  ctx.fillStyle="#ffdaa2";ctx.font="bold 25px Arial";
-  ctx.fillText("MINQCA STUDIO     /     PLAYLIST",100,145);
+  const logoWidth=324;
+  ctx.drawImage(logo,92,17,logoWidth,logoWidth*logo.naturalHeight/logo.naturalWidth);
   const name=draft.name?.trim().normalize("NFC")||"Playlist cà phê";
   ctx.fillStyle="#fff5e4";
   let size=96;
