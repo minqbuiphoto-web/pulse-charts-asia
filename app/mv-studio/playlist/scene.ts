@@ -1,5 +1,5 @@
 import {drawSpectrum,waveStyles,type WaveStyle} from "./spectrum";
-import {creditFont,typeface} from "./fonts";
+import {creditFont,isModernScene,typeface} from "./fonts";
 export type Track = { title: string; scene?:number; audio?: File; cover?: File };
 export const discDefaults={discColor:"#151416",discTextColor:"#f6d49b"};
 export type Draft = { discColor?:string; discTextColor?:string; waveform?:boolean; waveStyle?:WaveStyle; barColors?:string[]; ribbonColors?:string[]; waveColors?:string[]; hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
@@ -17,7 +17,7 @@ export const groups=[
 const themes=[
   "Cầu hoa","Thuyền sen","Trăng hạc","Ly biệt",
   "Quán trọ hoang","Rừng ma trơi","Vong Xuyên","Trăng máu",
-  "Giàu nghèo","Phu kéo thuyền","Ly hương","Con rối",
+  "Phố neon","Ca đêm","Phố sau mưa","Tầng cao",
   "Kiệu hoa","Khăn hỷ","Minh hôn","Khóa duyên"
 ];
 export const variant=(id:number)=>id>=13?themes[id-13]:id<4?["Xuân","Hạ","Thu","Đông"][id]:["Sáng","Hoàng hôn","Đêm lên đèn"][Math.floor((id-4)/3)];
@@ -28,7 +28,7 @@ export const rotation = 6;
 export const gapSeconds = 2;
 export const width = 1920;
 export const height = 1080;
-export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night","love-bridge","love-boat","love-moon","love-letter","dark-inn","dark-forest","dark-river","dark-eclipse","society-wall","society-labor","society-exile","society-stage","wedding-chair","wedding-veil","wedding-ghost","wedding-gate"].map(id=>"/playlist/"+id+".webp");
+export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night","love-bridge","love-boat","love-moon","love-letter","dark-inn","dark-forest","dark-river","dark-eclipse","society-cyan","society-late","society-rain","society-office","wedding-chair","wedding-veil","wedding-ghost","wedding-gate"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -69,12 +69,12 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   const {scenes,deck,logo,covers} = art;
   const scene=sceneFor(draft,active);
   const themed=scene>=13;
-  const modern=scene>=4&&!themed;
-  const night=[10,11,12,15,17,18,19,20,24,26,27].includes(scene);
+  const modern=isModernScene(scene);
+  const night=[10,11,12,15,17,18,19,20,21,22,23,24,26,27].includes(scene);
   ctx.imageSmoothingQuality="high";
   ctx.drawImage(scenes[scene]!,0,0,width,height);
   const accent="#f6d49b";
-  const ink=themed?["#51283b","#21172c","#3a3029","#50191d"][Math.floor((scene-13)/4)]:["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
+  const ink=themed?["#51283b","#21172c","#0c223c","#50191d"][Math.floor((scene-13)/4)]:["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
   const cx=968,cy=538,r=316;
   const circle=(x:number,y:number,radius:number)=>{
     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
@@ -105,7 +105,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.clip(rightPanel,"evenodd");
   // Reframe the right panel so the sleeve sits below the figures.
   if(themed){
-    const offset:Record<number,number>={14:115,16:230,17:50,18:145,19:220,21:100,22:240,23:195,25:75,27:65,28:75};
+    const offset:Record<number,number>={14:115,16:230,17:50,18:145,19:220,22:135,24:90,25:75,27:65,28:75};
     const lift=offset[scene]??0;
     if(lift){
       const h=720-lift;
