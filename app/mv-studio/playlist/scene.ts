@@ -17,7 +17,7 @@ export const groups=[
 const themes=[
   "Cầu hoa","Thuyền sen","Trăng hạc","Ly biệt",
   "Quán trọ hoang","Rừng ma trơi","Vong Xuyên","Trăng máu",
-  "Phố neon","Ca đêm","Phố sau mưa","Tầng cao",
+  "Thượng Hải","Thâm Quyến","Trùng Khánh","Quảng Châu",
   "Kiệu hoa","Khăn hỷ","Minh hôn","Khóa duyên"
 ];
 export const variant=(id:number)=>id>=13?themes[id-13]:id<4?["Xuân","Hạ","Thu","Đông"][id]:["Sáng","Hoàng hôn","Đêm lên đèn"][Math.floor((id-4)/3)];
@@ -28,7 +28,7 @@ export const rotation = 6;
 export const gapSeconds = 2;
 export const width = 1920;
 export const height = 1080;
-export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night","love-bridge","love-boat","love-moon","love-letter","dark-inn","dark-forest","dark-river","dark-eclipse","society-cyan","society-late","society-rain","society-office","wedding-chair","wedding-veil","wedding-ghost","wedding-gate"].map(id=>"/playlist/"+id+".webp");
+export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night","love-bridge","love-boat","love-moon","love-letter","dark-inn","dark-forest","dark-river","dark-eclipse","society-shanghai","society-shenzhen","society-chongqing","society-guangzhou","wedding-chair","wedding-veil","wedding-ghost","wedding-gate"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -105,13 +105,16 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.clip(rightPanel,"evenodd");
   // Reframe the right panel so the sleeve sits below the figures.
   if(themed){
-    const offset:Record<number,number>={14:115,16:230,17:50,18:145,19:220,22:135,24:90,25:75,27:65,28:75};
+    const offset:Record<number,number>={14:115,16:230,17:50,18:145,19:220,25:75,27:65,28:75};
     const lift=offset[scene]??0;
-    if(lift){
-      const h=720-lift;
+    const city=scene>=21&&scene<=24;
+    if(lift||city){
+      const frameHeight=scene===24?600:720;
+      const frameWidth=frameHeight*16/9;
+      const h=frameHeight-lift;
       ctx.fillStyle=night?"#091226":"#fffaf5";
       ctx.fillRect(0,0,width,height);
-      ctx.drawImage(scenes[scene]!,width-1280,-lift,1280,720);
+      ctx.drawImage(scenes[scene]!,width-frameWidth,-lift,frameWidth,frameHeight);
       const fade=ctx.createLinearGradient(0,h-100,0,h);
       fade.addColorStop(0,night?"#09122600":"#fffaf500");
       fade.addColorStop(1,night?"#091226":"#fffaf5");
