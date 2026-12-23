@@ -181,19 +181,32 @@ export default function Playlist(){
     next.splice(to,0,...next.splice(index,1));
     update(next,to);
   }
+  const exportName="MinqCa-Playlist-"+sceneName(season)+".mp4";
   async function render(){
     if(!art||busy)return;
     cancelGap();
     player.current?.pause();
     const job=new AbortController();
     let file:FileSystemWritableFileStream|undefined;
-    const name="MinqCa-Playlist-"+sceneName(season)+".mp4";
     controller.current=job;
     setBusy(true);setNote("Chuẩn bị video…");
     try{
-      const picker=window as Window & {showSaveFilePicker?:(options:{suggestedName:string})=>Promise<FileSystemFileHandle>};
+      const picker=window as Window & {showSaveFilePicker?:(options:{
+        suggestedName:string;
+        types:{description:string;accept:Record<string,string[]>}[];
+        excludeAcceptAllOption:boolean;
+      })=>Promise<FileSystemFileHandle>};
       if(totalSeconds>300 && picker.showSaveFilePicker){
-        const handle=await picker.showSaveFilePicker({suggestedName:name});
+        const handle=await picker.showSaveFilePicker({
+          suggestedName:exportName,
+          types:[{description:"Video MP4",accept:{"video/mp4":[".mp4"]}}],
+          excludeAcceptAllOption:true
+        });
+        // A handle's name cannot be changed after the picker returns.
+        if(!/\.mp4$/i.test(handle.name)){
+          setNote("Tên tệp thiếu đuôi .mp4. Hãy bấm Xuất MP4 và lưu với đuôi .mp4.");
+          return;
+        }
         file=await handle.createWritable();
       }
       const {exportPlaylist}=await import("./export");
@@ -202,7 +215,7 @@ export default function Playlist(){
       const url=URL.createObjectURL(blob);
       setResult(url);setNote("Đã xuất "+tracks.length+" bài thành một video.");
       const link=document.createElement("a");
-      link.href=url;link.download="MinqCa-Playlist-"+sceneName(season)+".mp4";link.click();
+      link.href=url;link.download=exportName;link.click();
     }catch(error){
       await file?.abort().catch(()=>{});
       setNote(job.signal.aborted||error instanceof DOMException&&error.name==="AbortError"?"Đã hủy xuất video.":error instanceof Error?error.message:"Chưa xuất được MP4.");
@@ -319,7 +332,7 @@ export default function Playlist(){
         </fieldset>
         <button className="pl-export" disabled={!busy&&(loaded!==fontKey||!art||tracks.some(t=>!t.title.trim())||complete!==tracks.length||durations.some(d=>!d)||durations.length!==tracks.length)} onClick={()=>busy?controller.current?.abort():void render()}>{busy?"Hủy xuất video":"Xuất MP4 · "+complete+"/"+tracks.length+" bài đủ bìa"}</button>
         <p role="status">{note}</p>
-        {result&&<a href={result} download={"MinqCa-Playlist-"+sceneName(season)+".mp4"}>Tải lại MP4 ↓</a>}
+        {result&&<a href={result} download={exportName}>Tải lại MP4 ↓</a>}
       </section>
     </div>
   </main>;
