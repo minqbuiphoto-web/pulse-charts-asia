@@ -2,14 +2,27 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {backgrounds,clock,createScene,gapSeconds,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
+import {discDefaults,backgrounds,clock,createScene,gapSeconds,height,loadArtwork,groups,groupFor,variant,sceneFor,sceneName,width,type Draft,type Track} from "./scene";
 import {creditFont,fonts,typeface} from "./fonts";
-import {spectrum,waveColors} from "./spectrum";
+import {spectrum,drawSpectrum,waveStyles,sampleLevels,type WaveStyle} from "./spectrum";
 import "./playlist.css";
 
 const blank=():Track=>({title:""});
 const initial:Draft={season:0,tracks:Array.from({length:6},blank)};
 const fileTitle=(file:File)=>file.name.replace(/\.[^.]+$/,"");
+
+function WaveIcon({style,colors}:{style:WaveStyle;colors:readonly string[]}){
+  const ref=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    const ctx=ref.current?.getContext("2d");
+    if(!ctx)return;
+    ctx.clearRect(0,0,660,200);
+    ctx.save();ctx.translate(0,-856);
+    drawSpectrum(ctx,330,sampleLevels,1,style,colors);
+    ctx.restore();
+  },[style,colors]);
+  return <canvas aria-hidden="true" ref={ref} width={660} height={200}/>;
+}
 
 function Picker({label,type,onPick,multiple=false}:{label:string;type:"audio"|"cover";onPick:(files:File[])=>void;multiple?:boolean}){
   return <label className="pick-file">{label}<input type="file" multiple={multiple} accept={type==="audio"?"audio/*":"image/*"} onChange={event=>{
@@ -45,6 +58,8 @@ export default function Playlist(){
   }
   useEffect(()=>()=>cancelGap(),[]);
   const totalSeconds=durations.reduce((a,b)=>a+b,0)+gapSeconds*Math.max(0,durations.filter(d=>d>0).length-1);
+  const style=draft.waveStyle??"rays";
+  const wave=waveStyles[style];
   const {tracks,season,playlistFont="Dancing Script",songFont="Lora"}=draft;
   const [loaded,setLoaded]=useState("");
   const credit=creditFont(0);
@@ -116,7 +131,7 @@ export default function Playlist(){
     let id=0;
     function animate(now:number){
       const audio=player.current;
-      draw(ctx,now/1000,audio&&!audio.paused?meter.current?.(audio.currentTime):undefined);
+      draw(ctx,now/1000,audio&&!audio.paused?meter.current?.(audio.currentTime):undefined,audio?.currentTime);
       id=requestAnimationFrame(animate);
     }
     animate(performance.now());
@@ -233,20 +248,41 @@ export default function Playlist(){
                 </select>
               </label>)}
           </div>
+          <div className="pl-colors pl-disc" role="group" aria-label="Màu đĩa than">
+            {(["discColor","discTextColor"] as const).map(key=>
+              <label key={key}>{key==="discColor"?"Màu tâm đĩa":"Màu chữ trên đĩa"}
+                <input type="color" value={draft[key]??discDefaults[key]} onChange={e=>{
+                  setNote("");setResult("");setDraft({...draft,[key]:e.target.value});
+                }}/>
+              </label>)}
+            <button type="button" aria-label="Màu đĩa mặc định" onClick={()=>{
+              setNote("");setResult("");setDraft({...draft,discColor:undefined,discTextColor:undefined});
+            }}>Mặc định</button>
+          </div>
           <label className="pl-wave"><input type="checkbox" checked={draft.waveform!==false} onChange={e=>{
             setResult("");setNote("");setDraft({...draft,waveform:e.target.checked});
           }}/> Sóng âm theo nhạc dưới đĩa than</label>
-          {draft.waveform!==false&&<div className="pl-colors">
-            {["Ánh nền","Tia sáng","Lõi sáng"].map((label,i)=><label key={i}>{label}
-              <input aria-label={"Sóng âm · "+label} type="color" value={(draft.waveColors??waveColors)[i]}
+          {draft.waveform!==false&&<>
+          <div className="pl-count pl-styles" role="group" aria-label="Kiểu sóng âm">
+            {(Object.keys(waveStyles) as WaveStyle[]).map(id=>{
+              const option=waveStyles[id];
+              return <button type="button" key={id} aria-pressed={style===id}
+                onClick={()=>{setNote("");setResult("");setDraft({...draft,waveStyle:id})}}>
+                <WaveIcon style={id} colors={draft[option.key]??option.colors}/>{option.name}
+              </button>;
+            })}
+          </div>
+          <div className="pl-colors">
+            {wave.labels.map((label,i)=><label key={i}>{label}
+              <input aria-label={"Sóng âm · "+label} type="color" value={(draft[wave.key]??wave.colors)[i]}
                 onChange={e=>{
-                  const colors=[...(draft.waveColors??waveColors)];
+                  const colors=[...(draft[wave.key]??wave.colors)];
                   colors[i]=e.target.value;
-                  setNote("");setResult("");setDraft({...draft,waveColors:colors});
+                  setNote("");setResult("");setDraft({...draft,[wave.key]:colors});
                 }}/>
             </label>)}
-            <button type="button" onClick={()=>{setResult("");setNote("");setDraft({...draft,waveColors:undefined})}}>Mặc định</button>
-          </div>}
+            <button type="button" onClick={()=>{setResult("");setNote("");setDraft({...draft,[wave.key]:undefined})}}>Mặc định</button>
+          </div></>}
           <div className="pl-count" role="group" aria-label="Số bài trong playlist">
             <strong>Số bài trong playlist</strong>
             {[5,6,7,8].map(n=><button type="button" key={n} aria-pressed={tracks.length===n} onClick={()=>layout(n)}>

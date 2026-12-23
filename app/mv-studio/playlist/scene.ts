@@ -1,7 +1,8 @@
-import {drawSpectrum} from "./spectrum";
+import {drawSpectrum,waveStyles,type WaveStyle} from "./spectrum";
 import {creditFont,typeface} from "./fonts";
 export type Track = { title: string; scene?:number; audio?: File; cover?: File };
-export type Draft = { waveform?:boolean; waveColors?:string[]; hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
+export const discDefaults={discColor:"#151416",discTextColor:"#f6d49b"};
+export type Draft = { discColor?:string; discTextColor?:string; waveform?:boolean; waveStyle?:WaveStyle; barColors?:string[]; ribbonColors?:string[]; waveColors?:string[]; hiddenTracks?:Track[]; name?:string; playlistFont?:string; songFont?:string; season: number; tracks: Track[] };
 // Keep 0–6 stable for drafts saved before time-of-day variants.
 export const groups=[
   {name:"Bốn mùa",ids:[0,1,2,3]},
@@ -166,10 +167,10 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   ctx.drawImage(deck,541-400,520-400,800,800,cx-r,cy-r,r*2,r*2);
   ctx.restore();
   ctx.lineWidth=2;ctx.strokeStyle="#ffffff3d";circle(cx,cy,r-4);ctx.stroke();
-  circle(cx,cy,118);ctx.fillStyle="#151416";ctx.fill();ctx.strokeStyle="#bd985b";ctx.stroke();
+  circle(cx,cy,118);ctx.fillStyle=draft.discColor??discDefaults.discColor;ctx.fill();ctx.strokeStyle="#bd985b";ctx.stroke();
   circle(cx,cy,109);ctx.lineWidth=1;ctx.stroke();
   // Fit the title within the circular label, independent of the spinning grooves.
-  ctx.fillStyle=accent;
+  ctx.fillStyle=draft.discTextColor??discDefaults.discTextColor;
   let label=lines(playlistName,headingFont,45,174,4);
   if(label.length===4)label=lines(playlistName,headingFont,28,174,4);
   if(label.length===1&&ctx.measureText(label[0]).width>174){
@@ -200,7 +201,9 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   for(const x of [-18,10]){circle(x,0,4);ctx.fill()}
   ctx.restore();
 
-  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array)=>{
+  const style=draft.waveStyle??"rays";
+  const wave=waveStyles[style];
+  return (target:CanvasRenderingContext2D,seconds:number,levels?:Float32Array,trackTime=seconds)=>{
     target.drawImage(base,0,0);
     target.save();target.translate(cx,cy);target.rotate(seconds*2*Math.PI/rotation);
     // Two gilded arcs on the rotating outer label keep motion legible at small sizes.
@@ -216,6 +219,6 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
       target.beginPath();target.arc(0,0,126+i*2.34,a,a+.13+(i%5)*.11);target.stroke();
     }
     target.restore();
-    if(draft.waveform!==false)drawSpectrum(target,cx,levels,draft.waveColors);
+    if(draft.waveform!==false)drawSpectrum(target,cx,levels,trackTime,style,draft[wave.key]??wave.colors);
   };
 }

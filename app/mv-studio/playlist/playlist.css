@@ -55,6 +55,8 @@
 .pl-fonts select:focus{outline:1px solid #cfff57}
 
 .pl-count{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:18px}
+.pl-styles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pl-styles canvas{display:block;width:92%;margin:0 auto 6px}
 .pl-count strong{grid-column:1/-1;font-size:13px}
 .pl-count button{padding:10px 0;border:1px solid #ffffff28;border-radius:9px;background:#0b0d13;color:#d6d4dc;font:600 13px Arial}
 .pl-count button[aria-pressed=true]{color:#d9ff64;background:#caff5210;border-color:#caff52}
@@ -75,6 +77,7 @@
 .pl-files .pl-wave{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;margin:0 0 18px}.pl-wave input{width:17px;height:17px;accent-color:#d9ff64}
 
 .pl-colors{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end;margin:-4px 0 18px}
+.pl-disc{grid-template-columns:repeat(2,minmax(0,1fr)) auto;margin-top:12px}
 .pl-colors label{font:12px Arial;color:#cac5ce}
 .pl-colors input[type=color]{display:block;width:100%;height:32px;margin-top:5px;padding:2px;border:1px solid #ffffff30;background:#15161b;border-radius:6px;cursor:pointer}
 .pl-colors button{font-size:12px;height:32px;padding:0 7px;border:1px solid #ffffff32;border-radius:6px;color:#ddd}
