@@ -8,9 +8,19 @@ export const groups=[
   {name:"Bốn mùa",ids:[0,1,2,3]},
   {name:"China",ids:[4,7,10]},
   {name:"Korea",ids:[5,8,11]},
-  {name:"Japan",ids:[6,9,12]}
+  {name:"Japan",ids:[6,9,12]},
+  {name:"Tình Yêu",ids:[13,14,15,16]},
+  {name:"Hắc Ám",ids:[17,18,19,20]},
+  {name:"Vấn đề Xã hội",ids:[21,22,23,24]},
+  {name:"HỶ",ids:[25,26,27,28]}
 ];
-export const variant=(id:number)=>id<4?["Xuân","Hạ","Thu","Đông"][id]:["Sáng","Hoàng hôn","Đêm lên đèn"][Math.floor((id-4)/3)];
+const themes=[
+  "Cầu hoa","Thuyền sen","Trăng hạc","Ly biệt",
+  "Quán trọ hoang","Rừng ma trơi","Vong Xuyên","Trăng máu",
+  "Giàu nghèo","Phu kéo thuyền","Ly hương","Con rối",
+  "Kiệu hoa","Khăn hỷ","Minh hôn","Khóa duyên"
+];
+export const variant=(id:number)=>id>=13?themes[id-13]:id<4?["Xuân","Hạ","Thu","Đông"][id]:["Sáng","Hoàng hôn","Đêm lên đèn"][Math.floor((id-4)/3)];
 export const groupFor=(id:number)=>groups.find(group=>group.ids.includes(id))!;
 export const sceneName=(id:number)=>id<4?variant(id):groupFor(id).name+" · "+variant(id);
 export const sceneFor=(draft:Draft,index:number)=>draft.tracks[index].scene??draft.season;
@@ -18,7 +28,7 @@ export const rotation = 6;
 export const gapSeconds = 2;
 export const width = 1920;
 export const height = 1080;
-export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night"].map(id=>"/playlist/"+id+".webp");
+export const backgrounds = ["spring","summer","autumn","winter","china","korea","japan","china-sunset","korea-sunset","japan-sunset","china-night","korea-night","japan-night","love-bridge","love-boat","love-moon","love-letter","dark-inn","dark-forest","dark-river","dark-eclipse","society-wall","society-labor","society-exile","society-stage","wedding-chair","wedding-veil","wedding-ghost","wedding-gate"].map(id=>"/playlist/"+id+".webp");
 
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -36,9 +46,9 @@ async function loadImage(source: string | Blob) {
   }
 }
 
-export async function loadArtwork(tracks: Track[]) {
+export async function loadArtwork(tracks: Track[], selected: number[]) {
   const [scenes,deck,logo,covers] = await Promise.all([
-    Promise.all(backgrounds.map(loadImage)),
+    Promise.all(backgrounds.map((url,i)=>selected.includes(i)?loadImage(url):null)),
     loadImage("/playlist/deck.png"), loadImage("/playlist/minqca.png"),
     Promise.all(tracks.map(t => t.cover ? loadImage(t.cover) : null))
   ]);
@@ -58,12 +68,13 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   const ctx = base.getContext("2d")!;
   const {scenes,deck,logo,covers} = art;
   const scene=sceneFor(draft,active);
-  const modern=scene>=4;
-  const night=scene>=10;
+  const themed=scene>=13;
+  const modern=scene>=4&&!themed;
+  const night=[10,11,12,15,17,18,19,20,24,26,27].includes(scene);
   ctx.imageSmoothingQuality="high";
-  ctx.drawImage(scenes[scene],0,0,width,height);
+  ctx.drawImage(scenes[scene]!,0,0,width,height);
   const accent="#f6d49b";
-  const ink=["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
+  const ink=themed?["#51283b","#21172c","#3a3029","#50191d"][Math.floor((scene-13)/4)]:["#492537","#163c38","#492716","#1c324c","#59263d","#143f5a","#442957"][modern?4+(scene-4)%3:scene];
   const cx=968,cy=538,r=316;
   const circle=(x:number,y:number,radius:number)=>{
     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
@@ -92,6 +103,21 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   const rightPanel=new Path2D(leftPanel);
   rightPanel.rect(0,0,1920,1080);
   ctx.clip(rightPanel,"evenodd");
+  // Reframe the right panel so the sleeve sits below the figures.
+  if(themed){
+    const offset:Record<number,number>={14:115,16:230,17:50,18:145,19:220,21:100,22:240,23:195,25:75,27:65,28:75};
+    const lift=offset[scene]??0;
+    if(lift){
+      const h=720-lift;
+      ctx.fillStyle=night?"#091226":"#fffaf5";
+      ctx.fillRect(0,0,width,height);
+      ctx.drawImage(scenes[scene]!,width-1280,-lift,1280,720);
+      const fade=ctx.createLinearGradient(0,h-100,0,h);
+      fade.addColorStop(0,night?"#09122600":"#fffaf500");
+      fade.addColorStop(1,night?"#091226":"#fffaf5");
+      ctx.fillStyle=fade;ctx.fillRect(0,h-100,width,100);
+    }
+  }
   const wash=ctx.createLinearGradient(0,0,0,1080);
   if(night){
     wash.addColorStop(0,"#07102000");wash.addColorStop(.56,"#07102011");
@@ -149,7 +175,7 @@ export function createScene(draft: Draft, art: Awaited<ReturnType<typeof loadArt
   // Single full-size sleeve follows the playing track.
   ctx.save();
   ctx.shadowColor="#2b1b1655";ctx.shadowBlur=34;ctx.shadowOffsetY=17;
-  ctx.fillStyle="#fffdf6";const coverSize=modern?390:460;
+  ctx.fillStyle="#fffdf6";const coverSize=themed?340:modern?390:460;
   ctx.fillRect((modern?1640:1596)-coverSize/2,776-coverSize,coverSize,coverSize);
   ctx.restore();
   sleeve(active,(modern?1649:1605)-coverSize/2,785-coverSize,coverSize-18);

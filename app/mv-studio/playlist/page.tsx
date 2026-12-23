@@ -99,8 +99,7 @@ export default function Playlist(){
   useEffect(()=>{
     let live=true;
     const tracks=media;
-    setArt(undefined);
-    loadArtwork(tracks).then(data=>{if(live)setArt(data)}).catch(()=>{if(live)setNote("Không đọc được bìa. Hãy chọn lại ảnh JPG, PNG hoặc WebP.")});
+
     const files=tracks.map(t=>t.audio?URL.createObjectURL(t.audio):"");
     setUrls(files);setDurations(tracks.map(()=>0));
     files.forEach((url,index)=>{
@@ -113,6 +112,14 @@ export default function Playlist(){
     });
     return ()=>{live=false;files.forEach(url=>{if(url)URL.revokeObjectURL(url)})};
   },[media]);
+  const selected=Array.from(new Set(tracks.map(t=>t.scene??season))).sort((a,b)=>a-b).join(",");
+  useEffect(()=>{
+    let live=true;
+    setArt(undefined);
+    loadArtwork(media,selected.split(",").map(Number)).then(data=>{if(live)setArt(data)})
+      .catch(()=>{if(live)setNote("Không tải được nền hoặc ảnh bìa. Hãy kiểm tra kết nối và tệp ảnh.")});
+    return ()=>{live=false};
+  },[media,selected]);
   const playingFile=tracks[active]?.audio;
   useEffect(()=>{
     meter.current=null;
@@ -125,7 +132,7 @@ export default function Playlist(){
     return ()=>{live=false;meter.current=null};
   },[playingFile,draft.waveform,busy]);
   useEffect(()=>{
-    if(busy||loaded!==fontKey||!art||!preview.current||art.covers.length!==tracks.length)return;
+    if(busy||loaded!==fontKey||!art?.scenes[sceneFor(draft,active)]||!preview.current||art.covers.length!==tracks.length)return;
     const draw=createScene(draft,art,active);
     const ctx=preview.current.getContext("2d")!;
     let id=0;
@@ -218,7 +225,7 @@ export default function Playlist(){
           <legend>Nền chung của playlist</legend>
           {groups.map(g=><button key={g.name} aria-pressed={g===group} onClick={()=>g!==group&&chooseScene(g.ids[0])}>{g.name}</button>)}
         </fieldset>
-        <fieldset disabled={busy||!ready} className={"pl-seasons"+(season>=4?" pl-cities":"")}>
+        <fieldset disabled={busy||!ready} className={"pl-seasons"+(group.ids.length===3?" pl-cities":"")}>
           {group.ids.map(i=><button key={i} aria-pressed={season===i} onClick={()=>chooseScene(i)}>
             <span style={{backgroundImage:"url("+backgrounds[i]+")"}}/>{variant(i)}</button>)}
         </fieldset>

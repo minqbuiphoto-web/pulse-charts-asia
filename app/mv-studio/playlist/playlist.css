@@ -70,6 +70,7 @@
 
 .pl-studio .pl-mode{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .pl-mode button{padding:10px 2px;font-size:13px}
+@media(max-width:600px){.pl-mode button,.pl-seasons button{font-size:12px;line-height:1.25;overflow-wrap:anywhere}.pl-studio .pl-seasons{gap:5px;grid-template-columns:repeat(4,minmax(0,1fr))}.pl-studio .pl-cities{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pl-song .pl-background{display:block;width:100%;min-width:0;margin:5px 0 1px;padding:6px 4px;border-radius:6px;color:#e9e4ef;background:#151720;border:1px solid #ffffff25;font:12px Arial}
 .pl-background:focus{outline:1px solid #dbff67}
 .pl-now span{text-align:right}

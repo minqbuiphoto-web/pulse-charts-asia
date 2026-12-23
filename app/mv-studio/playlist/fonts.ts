@@ -24,4 +24,4 @@ export function typeface(name:string|undefined,size:number){
   return font.weight+' '+size+'px "'+font.name+'", serif';
 }
 
-export const creditFont=(season:number)=>season<4?"Dancing Script":"Be Vietnam Pro";
+export const creditFont=(season:number)=>season<4||season>=13?"Dancing Script":"Be Vietnam Pro";
