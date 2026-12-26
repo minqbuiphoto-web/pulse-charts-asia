@@ -139,7 +139,8 @@ function safeToneBreaks(value:unknown){
 
 function pastedToneValues(value:string){
   const upper=value.toLocaleUpperCase("en");
-  if(upper.includes(","))return upper.split(",").map((tone)=>/^[NHS]$/.test(tone.trim())?tone.trim():"");
+  // Older copies used a vertical bar in place of a comma at phrase breaks.
+  if(upper.includes(","))return upper.replaceAll("|",",").split(",").map((tone)=>/^[NHS]$/.test(tone.trim())?tone.trim():"");
   return upper.match(/[NHS]/g)??[];
 }
 
@@ -654,8 +655,7 @@ export default function LyricStudio(){
   };
 
   const copyToneSlots=async(lineIndex:number)=>{
-    const count=toneSlotCount(lineIndex),breaks=toneBreaks[lineIndex]??[];
-    const copied=toneSlotValues(tonePatterns[lineIndex]??"",count).map((tone,index)=>tone+(breaks.includes(index+1)?" | ":index<count-1?",":"")).join("");
+    const copied=toneSlotValues(tonePatterns[lineIndex]??"",toneSlotCount(lineIndex)).join(",");
     await copyText(copied);
     setCopiedToneLine(lineIndex);
     window.setTimeout(()=>setCopiedToneLine((current)=>current===lineIndex?null:current),1600);
